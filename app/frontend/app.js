@@ -940,6 +940,17 @@ function buildRawCell(entry) {
     return cell;
 }
 
+// A file name that may wrap: line breaks are offered right after "_", "-" and "." (so it splits between its
+// words, "a_really_long_" / "list.txt"), and the cell's overflow-wrap still breaks a piece too long for one line.
+function breakableText(text) {
+    const nodes = [];
+    for (const part of String(text).split(/(?<=[_.\-])/)) {
+        if (nodes.length) nodes.push(document.createElement("wbr"));
+        nodes.push(document.createTextNode(part));
+    }
+    return nodes;
+}
+
 // The Extensions cell of a job's details: the ones typed, or -- when none were -- the default list
 // dirsearch used instead (frozen on the job when it was created), marked "(default)".
 function extensionsCellText(extensions, cfg) {
@@ -1013,11 +1024,11 @@ function buildFuzzHistoryPanel(history, hideStatus, onResultsClick) {
                 ? buildFuzzPathText(fuzzShownPath(entry.path, entry.fuzz_keyword), entry.fuzz_keyword)
                 : h("span", { text: pathWithoutQuery(entry.path) || "—" })]));
         }
-        // A long wordlist name is cut with "…" inside its own column (the whole name on hover), never
-        // running over Extensions next to it (real, reported).
+        // A long wordlist name wraps onto several lines inside its own column, never running over Extensions
+        // (explicit request: wrapped, not cut with "…").
         const wordlistText = (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?";
         cells.push(
-            h("td", { class: "fuzz-history-wordlist", text: wordlistText, title: wordlistText }),
+            h("td", { class: "fuzz-history-wordlist" }, breakableText(wordlistText)),
             h("td", { text: extensionsCellText(extensions, cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),

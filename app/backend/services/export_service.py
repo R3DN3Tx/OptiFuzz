@@ -843,7 +843,15 @@ function treeChildPrefixFor(depth, prefix, isLast) {
 // can keep going (.tree-connector-line, CSS embedded verbatim above)
 // through a row's own wrapped 2nd/3rd display lines instead of stopping
 // after line 1 (docs/identacion.png).
-// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch).
+// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch, breakableText).
+function breakableText(text) {
+    var nodes = [];
+    String(text).split(/(?<=[_.\-])/).forEach(function (part) {
+        if (nodes.length) nodes.push(document.createElement("wbr"));
+        nodes.push(document.createTextNode(part));
+    });
+    return nodes;
+}
 function placeExpandArrow(pathPrefix, arrow) {
     arrow.classList.add("tree-expand-slot");
     var units = pathPrefix.querySelectorAll(".tree-connector");
@@ -1078,7 +1086,7 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
                 : h("span", { text: String(entry.path || "").split(/[?#]/)[0] || "—" })]));
         }
         cells.push(
-            h("td", { class: "fuzz-history-wordlist", text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?", title: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") }),
+            h("td", { class: "fuzz-history-wordlist" }, breakableText((entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?")),
             h("td", { text: extensionsCellText(entry.extensions || [], cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),
@@ -2472,7 +2480,15 @@ function treeChildPrefixFor(depth, prefix, isLast) {
 // can keep going (.tree-connector-line, CSS embedded verbatim above)
 // through a row's own wrapped 2nd/3rd display lines instead of stopping
 // after line 1 (docs/identacion.png).
-// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch).
+// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch, breakableText).
+function breakableText(text) {
+    var nodes = [];
+    String(text).split(/(?<=[_.\-])/).forEach(function (part) {
+        if (nodes.length) nodes.push(document.createElement("wbr"));
+        nodes.push(document.createTextNode(part));
+    });
+    return nodes;
+}
 function placeExpandArrow(pathPrefix, arrow) {
     arrow.classList.add("tree-expand-slot");
     var units = pathPrefix.querySelectorAll(".tree-connector");
@@ -2707,7 +2723,7 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
                 : h("span", { text: String(entry.path || "").split(/[?#]/)[0] || "—" })]));
         }
         cells.push(
-            h("td", { class: "fuzz-history-wordlist", text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?", title: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") }),
+            h("td", { class: "fuzz-history-wordlist" }, breakableText((entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?")),
             h("td", { text: extensionsCellText(entry.extensions || [], cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),

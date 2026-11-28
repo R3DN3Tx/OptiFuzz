@@ -1262,10 +1262,10 @@ section > h2, section > .section-header-row > h2 { font-size: 13px; text-transfo
 .fuzz-history-table.no-status th:nth-child(4), .fuzz-history-table.no-status td:nth-child(4) { width: 32%; padding-left: 4px; }
 .fuzz-history-table.no-status th:nth-child(5), .fuzz-history-table.no-status td:nth-child(5) { width: 12%; }
 .fuzz-history-table.no-status th:nth-child(6), .fuzz-history-table.no-status td:nth-child(6) { width: 5%; }
-/* A long wordlist name: one line, cut with "…" at its column's edge (the full name is the cell's title). */
-.fuzz-history-table td.fuzz-history-wordlist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
-/* ...and the "…" lands a clear gap before Extensions (explicit request: it was cut right against it). Listed per
-   table variant so it wins over their own column padding rules (same specificity, declared later). */
+/* A long wordlist name wraps onto several lines inside its column (breakableText in app.js offers the breaks
+   after "_", "-" and "."; anywhere as a last resort), with a clear gap before Extensions (explicit requests).
+   Listed per table variant so the padding wins over their own column rules (same specificity, declared later). */
+.fuzz-history-table td.fuzz-history-wordlist { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
 .fuzz-history-table td.fuzz-history-wordlist,
 .fuzz-history-table.no-status td.fuzz-history-wordlist,
 .fuzz-history-table.with-path td.fuzz-history-wordlist,
