@@ -865,8 +865,10 @@ function appendConnectorUnits(pathPrefix, connector) {
     var units = connector.match(/.{1,4}/g) || [];
     units.forEach(function (unit, i) {
         var continues = i < units.length - 1 && unit.charAt(0) === "│";
+        // Branches drawn by CSS, not by the font's glyphs (live app's rule: "└" sat higher than "├").
+        var branch = unit.charAt(0) === "├" ? " tree-branch tree-branch-tee" : unit.charAt(0) === "└" ? " tree-branch tree-branch-elbow" : "";
         pathPrefix.appendChild(h("span", {
-            class: continues ? "tree-connector tree-connector-line" : "tree-connector",
+            class: continues ? "tree-connector tree-connector-line" : "tree-connector" + branch,
             text: unit,
         }));
     });
@@ -2492,8 +2494,10 @@ function appendConnectorUnits(pathPrefix, connector) {
     var units = connector.match(/.{1,4}/g) || [];
     units.forEach(function (unit, i) {
         var continues = i < units.length - 1 && unit.charAt(0) === "│";
+        // Branches drawn by CSS, not by the font's glyphs (live app's rule: "└" sat higher than "├").
+        var branch = unit.charAt(0) === "├" ? " tree-branch tree-branch-tee" : unit.charAt(0) === "└" ? " tree-branch tree-branch-elbow" : "";
         pathPrefix.appendChild(h("span", {
-            class: continues ? "tree-connector tree-connector-line" : "tree-connector",
+            class: continues ? "tree-connector tree-connector-line" : "tree-connector" + branch,
             text: unit,
         }));
     });

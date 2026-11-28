@@ -802,6 +802,17 @@ tr.new-row { animation: flash 1.4s ease-out; }
     background-position: 0.5ch 0;
     background-size: 1.5px 100%;
 }
+/* The row's own branch, "├── " or "└── ", drawn like the line above instead of with the font's glyphs: the
+   glyphs do not share one stroke, and "└" started a few pixels higher than "├" (real, reported). Both now start
+   at the top of the same box; "├" goes down to its bottom, "└" stops at the middle, where the arm leaves at the
+   same height for both. The text stays (transparent) so the monospace width is unchanged. */
+.tree-branch {
+    color: transparent;
+    background-image: linear-gradient(var(--muted), var(--muted)), linear-gradient(var(--muted), var(--muted));
+    background-repeat: no-repeat;
+}
+.tree-branch-tee { background-position: 0.5ch 0, 0.5ch 50%; background-size: 1.5px 100%, 2.5ch 1.5px; }
+.tree-branch-elbow { background-position: 0.5ch 0, 0.5ch 50%; background-size: 1.5px calc(50% + 0.75px), 2.5ch 1.5px; }
 /* Path column, two flex siblings (buildResultRow/buildNodeRow, Results and
    TREE both) -- real, reported bug this fixes: a path long enough to wrap
    onto a 2nd line used to start back at the column's own left edge, cutting

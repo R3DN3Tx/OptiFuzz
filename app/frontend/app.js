@@ -1723,8 +1723,11 @@ function appendConnectorUnits(pathPrefix, connector) {
     const units = connector.match(/.{1,4}/g) || [];
     units.forEach((unit, i) => {
         const continues = i < units.length - 1 && unit.charAt(0) === "│";
+        // The row's own branch is drawn by CSS too, not by the font's "├"/"└" glyphs: each glyph has its own
+        // stroke, and "└" started a few pixels higher than "├" (real, reported). Same box, same top, always.
+        const branch = unit.charAt(0) === "├" ? " tree-branch tree-branch-tee" : unit.charAt(0) === "└" ? " tree-branch tree-branch-elbow" : "";
         pathPrefix.appendChild(h("span", {
-            class: continues ? "tree-connector tree-connector-line" : "tree-connector",
+            class: continues ? "tree-connector tree-connector-line" : `tree-connector${branch}`,
             text: unit,
         }));
     });
