@@ -1844,6 +1844,24 @@ function buildPathHierarchy(items, makeSynthetic, sort = null, extraKeys = []) {
     // values last whichever the direction, ties and the default order by path.
     // A node with no value of its own (an implied parent) takes the best one among its descendants
     // (the highest when sorting descending, the lowest when ascending), so it sits with its family.
+    // Sorting by Status/Size: "/x" (a 301 stub) and "/x/" share one position, but each is sorted by ITS OWN value.
+    // The one that does not carry the children (see appendHierarchyRows: the "x/" spelling carries them) becomes a
+    // row of its own among its siblings. Real, reported (BUG-035): the 301 stayed glued to its 200 twin, so it
+    // showed up between the 200s. Without a sort they stay together, as before.
+    if (sort) {
+        const carrierFirst = (list) => list.slice().sort((a, b) => Number(b.path.endsWith("/")) - Number(a.path.endsWith("/")));
+        for (const node of [...nodesByKey.values()]) {
+            if (node.items.length < 2) continue;
+            const [carrier, ...twins] = carrierFirst(node.items);
+            node.items = [carrier];
+            const siblings = childrenOf.get(parentKeyOf(node.key)) && nodesByKey.has(parentKeyOf(node.key))
+                ? childrenOf.get(parentKeyOf(node.key))
+                : topLevel;
+            twins.forEach((item, i) => {
+                siblings.push({ key: `${node.key}\u0001twin${i}`, path: item.path, items: [item], synthetic: false, twinOf: node.key });
+            });
+        }
+    }
     const sortValueMemo = new Map();
     const nodeSortValue = (node) => {
         if (!sort) return null;
@@ -3035,9 +3053,12 @@ async function renderTargets(projectId) {
         let baseUrl = urlInput.value.trim();
         if (!name) { setFieldWarning(nameInput, "Enter a name for the target."); return; }
         if (!baseUrl) { setFieldWarning(urlInput, "Enter the target's base URL."); return; }
-        const effectivePort = portInput.value.trim() || inferDefaultPort(baseUrl);
         try {
             const parsed = new URL(baseUrl);
+            // The Port field wins; empty, the port typed in the URL itself ("http://host:8916/") is kept, and only
+            // without either the scheme's default applies. Real, reported bug (BUG-033): the port typed in the URL
+            // was dropped, the URL being rebuilt from the host name alone, so the target pointed somewhere else.
+            const effectivePort = portInput.value.trim() || parsed.port || inferDefaultPort(baseUrl);
             // Rebuilding the URL from its parts explicitly, not
             // `parsed.port = effectivePort; baseUrl = parsed.href` -- the
             // URL API silently OMITS a port that matches its scheme's own

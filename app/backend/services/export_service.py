@@ -985,6 +985,23 @@ function buildHierarchy(items, sort, extraKeys) {
     ensure("/");
     items.forEach(function (item) { ensure(normalizeKey(item.path)).items.push(item); });
     (extraKeys || []).forEach(function (key) { ensure(normalizeKey(key)); });
+    // Sorting: "/x" (a 301 stub) and "/x/" are each sorted by their own value; the one without the children becomes
+    // a row of its own among its siblings (live app's rule, BUG-035). Without a sort they stay together.
+    if (sort) {
+        Object.keys(byKey).forEach(function (key) {
+            var node = byKey[key];
+            if (key === "/" || node.items.length < 2) return;
+            var ordered = node.items.slice().sort(function (a, b) {
+                return Number(b.path.charAt(b.path.length - 1) === "/") - Number(a.path.charAt(a.path.length - 1) === "/");
+            });
+            node.items = [ordered[0]];
+            ordered.slice(1).forEach(function (item, i) {
+                var twin = { key: key + "\u0001twin" + i, items: [item], children: [] };
+                byKey[twin.key] = twin;
+                byKey[parentKeyOf(key)].children.push(twin);
+            });
+        });
+    }
     Object.keys(byKey).forEach(function (key) {
         byKey[key].children.sort(function (a, b) { return compareSiblings(a, b, sort); });
     });
@@ -2296,14 +2313,15 @@ function formatElapsedMs(ms) {
 // static snapshot).
 function computeElapsedMs(job) {
     if (!job.started_at) return null;
-    // Time the job really ran (the live app's rule): pauses and failures never count.
+    // Time the job really ran (the live app's rule): pauses and failures never count. The export time is
+    // PROJECT_DATA's here (DATA is only the open target and has none: BUG-034, "NaN:NaN:NaN").
     if (job.active_seconds !== null && job.active_seconds !== undefined) {
         var running = job.status === "RUNNING" && job.running_since
-            ? Math.max(0, new Date(DATA.generated_at).getTime() - new Date(job.running_since).getTime())
+            ? Math.max(0, new Date(PROJECT_DATA.generated_at).getTime() - new Date(job.running_since).getTime())
             : 0;
         return job.active_seconds * 1000 + running;
     }
-    var end = job.ended_at ? new Date(job.ended_at).getTime() : new Date(DATA.generated_at).getTime();
+    var end = job.ended_at ? new Date(job.ended_at).getTime() : new Date(PROJECT_DATA.generated_at).getTime();
     return Math.max(0, end - new Date(job.started_at).getTime());
 }
 function formatProgress(job) {
@@ -2622,6 +2640,23 @@ function buildHierarchy(items, sort, extraKeys) {
     ensure("/");
     items.forEach(function (item) { ensure(normalizeKey(item.path)).items.push(item); });
     (extraKeys || []).forEach(function (key) { ensure(normalizeKey(key)); });
+    // Sorting: "/x" (a 301 stub) and "/x/" are each sorted by their own value; the one without the children becomes
+    // a row of its own among its siblings (live app's rule, BUG-035). Without a sort they stay together.
+    if (sort) {
+        Object.keys(byKey).forEach(function (key) {
+            var node = byKey[key];
+            if (key === "/" || node.items.length < 2) return;
+            var ordered = node.items.slice().sort(function (a, b) {
+                return Number(b.path.charAt(b.path.length - 1) === "/") - Number(a.path.charAt(a.path.length - 1) === "/");
+            });
+            node.items = [ordered[0]];
+            ordered.slice(1).forEach(function (item, i) {
+                var twin = { key: key + "\u0001twin" + i, items: [item], children: [] };
+                byKey[twin.key] = twin;
+                byKey[parentKeyOf(key)].children.push(twin);
+            });
+        });
+    }
     Object.keys(byKey).forEach(function (key) {
         byKey[key].children.sort(function (a, b) { return compareSiblings(a, b, sort); });
     });
