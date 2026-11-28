@@ -207,3 +207,21 @@ def test_tidy_raw_report_cleans_a_finished_job_only(workspace_root, tmp_path: Pa
 def test_engine_help_comes_from_the_engine() -> None:
     manager = JobManager(MockDirsearchEngine(), max_concurrent_jobs=1)
     assert "--threads" in manager.engine_help()
+
+
+# ---- Jobs order -----------------------------------------------------------------------------------------------
+
+def test_jobs_are_listed_by_creation_time_also_after_a_restart(workspace_root, tmp_path: Path) -> None:
+    """Real, reported: after closing and opening the app the Jobs list came back in the order the job files were
+    read from disk (random ids), not newest first."""
+    manager = JobManager(MockDirsearchEngine(every=1), max_concurrent_jobs=5)
+    ids = []
+    for i in range(6):
+        job = manager.create_job(project_id="p1", target_id="t1", path=f"/p{i}/",
+                                 config=DirsearchJobConfig(url="https://target.local/"), wordlist_files=[_wordlist(tmp_path, 2)])
+        ids.append(job.id)
+        time.sleep(0.01)
+    _wait_until(lambda: all(manager.get_job(i).status == JobStatus.COMPLETED for i in ids))
+    reloaded = JobManager(MockDirsearchEngine(every=1), max_concurrent_jobs=5)
+    listed = [j.id for j in reloaded.list_jobs("t1")]
+    assert listed == ids  # oldest first; the Jobs table shows them reversed (newest first)

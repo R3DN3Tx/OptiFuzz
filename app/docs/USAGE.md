@@ -308,7 +308,7 @@ When a path has already been fuzzed, a **Fuzzed** tag appears next to it automat
 All of these are remembered for each target, even after restarting the app.
 
 - **Search path…** shows only the paths that contain the text.
-- **Filters** has two options: **Fuzzed**, to show only paths that were fuzzed, and **Status**, to show only the codes you list, separated by commas (`200,301`).
+- **Filters** has two options: **Fuzzed**, to show only paths that were fuzzed, and **Status**, to show only the codes you list, separated by commas (`200,301`). A `*` stands for any digit: `2**` shows every 2xx.
 - **Sort by Status or Size**: click the **Status** or **Size** header (in Results and in the Tree, also in exported reports). The first click sorts descending (grey ▼), the second ascending (grey ▲), the third goes back to the original order. Parents are sorted among themselves and, inside each parent, its children among themselves, so a child never leaves its parent. Rows with no status or size always go last.
 - **Hide rules** keep the rows you do not want to see out of the list. Nothing is deleted: remove a rule and those rows come back.
 - **View** has **Expand all** and **Collapse all**: they open or close every folder of the list at once (the Tree has the same menu).
@@ -321,6 +321,8 @@ A hide rule has up to four fields: **Status**, **Size**, **Parent path** and **D
 - **Status** `404` and **Size** `3KB`: hides the 404 responses of exactly 3KB, wherever they are.
 - **Parent path** `/static/` only: hides everything under `/static/`, whatever its status or size.
 - **Status** `403`, **Size** `3KB` and **Parent path** `/admin/`: hides only the 403 responses of 3KB under `/admin/`.
+
+In **Status** and **Size**, a `*` stands for any one character: `4**` hides every 4xx, `1*KB` hides every size from 10KB to 19KB.
 
 **Depth** says how many levels below the parent path the rule reaches: `1` (the default) means only its direct children, and `0` means everything under it, however deep. It only matters when a **Parent path** is set; without one, the rule applies to the whole list and Depth is ignored.
 

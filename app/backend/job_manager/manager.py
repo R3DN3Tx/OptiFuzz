@@ -363,8 +363,11 @@ class JobManager:
         return job
 
     def list_jobs(self, target_id: str) -> list[FuzzJob]:
+        """Oldest first, by creation time. Not the in-memory order: after a restart that is the order the job files
+        come off the disk (random ids), so the Jobs list came back shuffled (real, reported)."""
         with self._lock:
-            return [job for job in self._jobs.values() if job.target_id == target_id]
+            jobs = [job for job in self._jobs.values() if job.target_id == target_id]
+        return sorted(jobs, key=lambda job: job.created_at)
 
     def engine_version(self) -> str | None:
         return self._engine.detect_version()

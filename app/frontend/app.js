@@ -57,9 +57,9 @@ function goToResultsAndReveal(projectId, targetId, path) {
 }
 
 
-// "200, 301" -> Set{200, 301}. Anything that isn't a whole number is ignored.
+// "200, 3**" -> ["200", "3**"]: status codes, "*" standing for any one digit. Anything else is ignored.
 function parseStatusFilter(text) {
-    return new Set(String(text || "").split(",").map((s) => s.trim()).filter((s) => /^\d+$/.test(s)).map(Number));
+    return [...new Set(String(text || "").split(",").map((s) => s.trim()).filter((s) => /^[\d*]+$/.test(s)))];
 }
 
 // ---- Collapsed-group memory (Results/TREE "hide children" arrow) --------
@@ -1693,6 +1693,31 @@ function treeChildPrefixFor(depth, prefix, isLast) {
 // final "├── "/"└── " unit (nothing needs to visually continue below
 // THIS row's own branch glyph -- the next sibling row draws its own,
 // fresh) are left exactly as before, plain text.
+// The expand/collapse arrow of a Results/Tree row sits in its own slot just LEFT of the row's own branch
+// ("▾ ├── checkout/"), never between the branch and the name: with the arrow after the branch, a name with
+// children started further right than its siblings and read as if it were inside them (real, reported).
+// It overlaps the blank end of the unit before it (or, for the first two levels, the gutter every prefix
+// has on its left), so it takes no width and every name starts right after its branch, arrow or not.
+function placeExpandArrow(pathPrefix, arrow) {
+    arrow.classList.add("tree-expand-slot");
+    const units = pathPrefix.querySelectorAll(".tree-connector");
+    const own = units[units.length - 1];
+    if (own) pathPrefix.insertBefore(arrow, own);
+    else pathPrefix.appendChild(arrow);
+}
+
+// Status / size with "*" as a wildcard for one character: "4**" matches 403 and 404, "1*KB" matches 12KB.
+// Case-insensitive, whole value. Used by Results' Filters and by the Hide rules (the reports have a copy).
+function wildcardMatch(pattern, value) {
+    const p = String(pattern || "").trim().toLowerCase();
+    const v = String(value == null ? "" : value).trim().toLowerCase();
+    if (p.length !== v.length) return false;
+    for (let i = 0; i < p.length; i += 1) {
+        if (p[i] !== "*" && p[i] !== v[i]) return false;
+    }
+    return true;
+}
+
 function appendConnectorUnits(pathPrefix, connector) {
     if (!connector) return;
     const units = connector.match(/.{1,4}/g) || [];
@@ -3526,7 +3551,9 @@ async function renderWorkspace(projectId, targetId, tab) {
             ])]),
         ]);
         const tbody = h("tbody", {});
-        for (const job of jobs.slice().reverse()) {
+        // Newest first, always by creation time (the order the server lists them in is not a promise).
+        const newestFirst = jobs.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+        for (const job of newestFirst) {
             // Its OWN column (between Status and the Resume/Pause/Stop
             // buttons), not sharing a cell with them -- explicit request:
             // sharing the actions cell meant that once Resume ("▶ Resume",
@@ -3813,7 +3840,7 @@ async function renderWorkspace(projectId, targetId, tab) {
     // of that listener, is needed instead.
     let resultsPreFilterScrollTop = null;
     function resultsFiltersActive() {
-        return !!resultsSearchQuery || showFuzzedResultsOnly || resultsStatusSet.size > 0 || resultsHideFilters.length > 0;
+        return !!resultsSearchQuery || showFuzzedResultsOnly || resultsStatusSet.length > 0 || resultsHideFilters.length > 0;
     }
     function withResultsFilterScrollMemory(mutate) {
         const wasActive = resultsFiltersActive();
@@ -3838,8 +3865,8 @@ async function renderWorkspace(projectId, targetId, tab) {
     // always gets an explicit depth from the add-form (1, matching its
     // own placeholder, if left blank) -- see addForm's submit handler.
     function matchesHideFilter(result, f) {
-        if (f.status && String(result.status) !== String(f.status)) return false;
-        if (f.size && (result.size || "").trim().toLowerCase() !== f.size.trim().toLowerCase()) return false;
+        if (f.status && !wildcardMatch(f.status, result.status)) return false;
+        if (f.size && !wildcardMatch(f.size, result.size)) return false;
         if (f.parentPath) {
             const parentKey = normalizeKey(f.parentPath);
             const resultKey = normalizeKey(result.path);
@@ -3872,7 +3899,7 @@ async function renderWorkspace(projectId, targetId, tab) {
     // A fuzzed folder with no result of its own (for example /api/FUZZ/crash, found as /api/v1/crash) has no row to
     // keep, so "Fuzzed only" draws it as an empty synthetic row: just the folder (and its parents), never what lies under it.
     function fuzzedFoldersWithoutResult() {
-        if (!showFuzzedResultsOnly || resultsStatusSet.size) return [];
+        if (!showFuzzedResultsOnly || resultsStatusSet.length) return [];
         fuzzHistoryForPath("/"); // refreshes primaryPathByKey
         const keys = [];
         for (const key of jobsByPathKey.keys()) {
@@ -3886,7 +3913,7 @@ async function renderWorkspace(projectId, targetId, tab) {
     function passesResultFilters(r) {
         if (resultsSearchQuery && !r.path.toLowerCase().includes(resultsSearchQuery)) return false;
         if (showFuzzedResultsOnly && fuzzHistoryForPath(r.path).length === 0 && !isFuzzAncestor(r.path)) return false;
-        if (resultsStatusSet.size && !resultsStatusSet.has(r.status)) return false;
+        if (resultsStatusSet.length && !resultsStatusSet.some((p) => wildcardMatch(p, r.status))) return false;
         if (resultsHideFilters.some((f) => matchesHideFilter(r, f))) return false;
         return true;
     }
@@ -4005,7 +4032,7 @@ async function renderWorkspace(projectId, targetId, tab) {
                 toggleCollapsed(collapsedRouteKey, ownKey);
                 renderResultsTree();
             });
-            pathPrefix.appendChild(arrow);
+            placeExpandArrow(pathPrefix, arrow);
         }
         const pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);
@@ -4517,7 +4544,7 @@ async function renderWorkspace(projectId, targetId, tab) {
         // Same active/count treatment as "Hide rules ▾" when one or more of
         // its own toggles are on.
         // Each status code counts on its own ("200,302" = 2, not 1).
-        const activeFiltersCount = (showFuzzedResultsOnly ? 1 : 0) + resultsStatusSet.size;
+        const activeFiltersCount = (showFuzzedResultsOnly ? 1 : 0) + resultsStatusSet.length;
         const filtersToggleBtn = h("button", {
             type: "button", class: `filter-chip${activeFiltersCount ? " active" : ""}`,
             text: `Filters ▾${activeFiltersCount ? ` (${activeFiltersCount})` : ""}`,
@@ -4539,7 +4566,7 @@ async function renderWorkspace(projectId, targetId, tab) {
         const statusFilterInput = h("input", {
             class: `filter-status-input${resultsStatusText.trim() ? " active" : ""}`,
             placeholder: "e.g. 200,301", value: resultsStatusText,
-            title: "Only show these status codes (comma-separated)",
+            title: "e.g. 200,301 or 2**",
         });
         statusFilterInput.addEventListener("input", () => {
             // Deliberately NOT renderResultsFilterUI() here -- that would rebuild
@@ -4550,7 +4577,7 @@ async function renderWorkspace(projectId, targetId, tab) {
                 resultsViewMemo.statuses = resultsStatusText;
                 savePref(resultsViewKey, resultsViewMemo);
                 statusFilterInput.classList.toggle("active", resultsStatusText.trim().length > 0);
-                const n = (showFuzzedResultsOnly ? 1 : 0) + resultsStatusSet.size;
+                const n = (showFuzzedResultsOnly ? 1 : 0) + resultsStatusSet.length;
                 filtersToggleBtn.textContent = `Filters ▾${n ? ` (${n})` : ""}`;
                 filtersToggleBtn.classList.toggle("active", n > 0);
                 renderResultsTree();
@@ -4581,8 +4608,8 @@ async function renderWorkspace(projectId, targetId, tab) {
 
         const draft = hideRuleDraft;
         hideRuleDraft = null;
-        const statusInput = h("input", { placeholder: "Status", title: "e.g. 404", value: draft ? draft.status : "" });
-        const sizeInput = h("input", { placeholder: "Size", title: "e.g. 3KB", value: draft ? draft.size : "" });
+        const statusInput = h("input", { placeholder: "Status", title: "e.g. 404 or 4**", value: draft ? draft.status : "" });
+        const sizeInput = h("input", { placeholder: "Size", title: "e.g. 3KB or 1*KB", value: draft ? draft.size : "" });
         // 50% wider than Status/Size, per explicit request -- a parent
         // path is typically the longest of the three values.
         const parentInput = h("input", { class: "filter-parent-input", placeholder: "Parent path", title: "e.g. /admin/", value: draft ? draft.parentPath : "" });
@@ -4977,7 +5004,7 @@ async function renderTreeSection(projectId, targetId, baseUrl, onJobLaunched) {
                 toggleCollapsed(collapsedRouteKey, ownKey);
                 renderRows();
             });
-            pathPrefix.appendChild(arrow);
+            placeExpandArrow(pathPrefix, arrow);
         }
         const pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);

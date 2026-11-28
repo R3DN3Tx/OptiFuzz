@@ -498,15 +498,15 @@ _TEMPLATE = r"""<!doctype html>
         <button type="button" class="filter-chip" id="results-filters-btn">Filters ▾</button>
         <div class="filters-popup" id="results-filters-popup" hidden>
           <button type="button" class="filter-chip" id="results-fuzzed-only">Fuzzed</button>
-          <label class="filter-status-row"><span>Status:</span><input class="filter-status-input" placeholder="e.g. 200,301" title="Only show these status codes (comma-separated)" id="results-status-input"></label>
+          <label class="filter-status-row"><span>Status:</span><input class="filter-status-input" placeholder="e.g. 200,301" title="e.g. 200,301 or 2**" id="results-status-input"></label>
         </div>
       </div>
       <div class="filters-dropdown">
         <button type="button" class="filter-chip" id="results-hide-btn">Hide rules ▾</button>
         <div class="filters-popup hide-rules-popup" id="results-hide-popup" hidden>
           <form class="filter-add-form" id="results-hide-form">
-            <input placeholder="Status" title="e.g. 404" id="results-hide-status">
-            <input placeholder="Size" title="e.g. 3KB" id="results-hide-size">
+            <input placeholder="Status" title="e.g. 404 or 4**" id="results-hide-status">
+            <input placeholder="Size" title="e.g. 3KB or 1*KB" id="results-hide-size">
             <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/" id="results-hide-parent">
             <input type="number" min="0" class="filter-depth-input" placeholder="1" id="results-hide-depth">
             <button type="submit">+ Hide</button>
@@ -843,6 +843,23 @@ function treeChildPrefixFor(depth, prefix, isLast) {
 // can keep going (.tree-connector-line, CSS embedded verbatim above)
 // through a row's own wrapped 2nd/3rd display lines instead of stopping
 // after line 1 (docs/identacion.png).
+// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch).
+function placeExpandArrow(pathPrefix, arrow) {
+    arrow.classList.add("tree-expand-slot");
+    var units = pathPrefix.querySelectorAll(".tree-connector");
+    var own = units[units.length - 1];
+    if (own) pathPrefix.insertBefore(arrow, own);
+    else pathPrefix.appendChild(arrow);
+}
+function wildcardMatch(pattern, value) {
+    var p = String(pattern || "").trim().toLowerCase();
+    var v = String(value == null ? "" : value).trim().toLowerCase();
+    if (p.length !== v.length) return false;
+    for (var i = 0; i < p.length; i += 1) {
+        if (p.charAt(i) !== "*" && p.charAt(i) !== v.charAt(i)) return false;
+    }
+    return true;
+}
 function appendConnectorUnits(pathPrefix, connector) {
     if (!connector) return;
     var units = connector.match(/.{1,4}/g) || [];
@@ -1171,7 +1188,7 @@ function appendTreeRows(tbody, node, depth, parentKey, prefix, isLast, forceVisi
         var expandBtn = null;
         if (thisChildCount > 0) {
             expandBtn = h("button", { type: "button", class: "result-expand", title: "Expand/collapse", text: "▾" });
-            pathPrefix.appendChild(expandBtn);
+            placeExpandArrow(pathPrefix, expandBtn);
         }
         var pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);
@@ -1362,8 +1379,8 @@ function isPrimaryResult(r) {
 // still fully editable from here on, exactly like the live app.
 var resultsHideFilters = __HIDE_RULES_JSON__;
 function matchesHideFilter(result, f) {
-    if (f.status && String(result.status) !== String(f.status)) return false;
-    if (f.size && (result.size || "").trim().toLowerCase() !== f.size.trim().toLowerCase()) return false;
+    if (f.status && !wildcardMatch(f.status, result.status)) return false;
+    if (f.size && !wildcardMatch(f.size, result.size)) return false;
     if (f.parentPath) {
         var parentKey = normalizeKey(f.parentPath);
         var resultKey = normalizeKey(result.path);
@@ -1391,7 +1408,7 @@ function updateResultsFiltersCount() {
     document.getElementById("results-filters-btn").classList.toggle("active", n > 0);
 }
 resultsStatusInput.addEventListener("input", function () {
-    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^\d+$/.test(s); }).map(Number);
+    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^[\d*]+$/.test(s); });
     resultsStatusInput.classList.toggle("active", resultsStatusInput.value.trim().length > 0);
     updateResultsFiltersCount();
     renderResults();
@@ -1401,7 +1418,7 @@ function passesResultsFilters(r) {
     var query = resultsSearchInput.value.trim().toLowerCase();
     if (query && r.path.toLowerCase().indexOf(query) === -1) return false;
     if (resultsFuzzedBtn.classList.contains("active") && !((fuzzedPaths[normalizeKey(r.path)] && isPrimaryResult(r)) || isFuzzAncestor(r.path))) return false;
-    if (resultsStatusSet.length && resultsStatusSet.indexOf(r.status) === -1) return false;
+    if (resultsStatusSet.length && !resultsStatusSet.some(function (p) { return wildcardMatch(p, r.status); })) return false;
     if (resultsHideFilters.some(function (f) { return matchesHideFilter(r, f); })) return false;
     return true;
 }
@@ -1482,7 +1499,7 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
                 type: "button", class: "result-expand", title: "Expand/collapse",
                 text: forceVisible ? "▾" : "▸",
             });
-            pathPrefix.appendChild(expandBtn);
+            placeExpandArrow(pathPrefix, expandBtn);
         }
         var pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);
@@ -1760,7 +1777,7 @@ function applyResultsView(view) {
     resultsFuzzedBtn.classList.toggle("active", !!view.fuzzedOnly);
     resultsStatusInput.value = view.statuses || "";
     resultsStatusInput.classList.toggle("active", resultsStatusInput.value.trim().length > 0);
-    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^\d+$/.test(s); }).map(Number);
+    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^[\d*]+$/.test(s); });
     updateResultsFiltersCount();
 }
 if (!resultsHideFilters.length) resultsHideFilters = (DATA.view && DATA.view.hide_rules) || [];
@@ -2089,15 +2106,15 @@ _PROJECT_TEMPLATE = r"""
         <button type="button" class="filter-chip" id="results-filters-btn">Filters ▾</button>
         <div class="filters-popup" id="results-filters-popup" hidden>
           <button type="button" class="filter-chip" id="results-fuzzed-only">Fuzzed</button>
-          <label class="filter-status-row"><span>Status:</span><input class="filter-status-input" placeholder="e.g. 200,301" title="Only show these status codes (comma-separated)" id="results-status-input"></label>
+          <label class="filter-status-row"><span>Status:</span><input class="filter-status-input" placeholder="e.g. 200,301" title="e.g. 200,301 or 2**" id="results-status-input"></label>
         </div>
       </div>
       <div class="filters-dropdown">
         <button type="button" class="filter-chip" id="results-hide-btn">Hide rules ▾</button>
         <div class="filters-popup hide-rules-popup" id="results-hide-popup" hidden>
           <form class="filter-add-form" id="results-hide-form">
-            <input placeholder="Status" title="e.g. 404" id="results-hide-status">
-            <input placeholder="Size" title="e.g. 3KB" id="results-hide-size">
+            <input placeholder="Status" title="e.g. 404 or 4**" id="results-hide-status">
+            <input placeholder="Size" title="e.g. 3KB or 1*KB" id="results-hide-size">
             <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/" id="results-hide-parent">
             <input type="number" min="0" class="filter-depth-input" placeholder="1" id="results-hide-depth">
             <button type="submit">+ Hide</button>
@@ -2453,6 +2470,23 @@ function treeChildPrefixFor(depth, prefix, isLast) {
 // can keep going (.tree-connector-line, CSS embedded verbatim above)
 // through a row's own wrapped 2nd/3rd display lines instead of stopping
 // after line 1 (docs/identacion.png).
+// Same rules as the live app (frontend/app.js: placeExpandArrow, wildcardMatch).
+function placeExpandArrow(pathPrefix, arrow) {
+    arrow.classList.add("tree-expand-slot");
+    var units = pathPrefix.querySelectorAll(".tree-connector");
+    var own = units[units.length - 1];
+    if (own) pathPrefix.insertBefore(arrow, own);
+    else pathPrefix.appendChild(arrow);
+}
+function wildcardMatch(pattern, value) {
+    var p = String(pattern || "").trim().toLowerCase();
+    var v = String(value == null ? "" : value).trim().toLowerCase();
+    if (p.length !== v.length) return false;
+    for (var i = 0; i < p.length; i += 1) {
+        if (p.charAt(i) !== "*" && p.charAt(i) !== v.charAt(i)) return false;
+    }
+    return true;
+}
 function appendConnectorUnits(pathPrefix, connector) {
     if (!connector) return;
     var units = connector.match(/.{1,4}/g) || [];
@@ -2781,7 +2815,7 @@ function appendTreeRows(tbody, node, depth, parentKey, prefix, isLast, forceVisi
         var expandBtn = null;
         if (thisChildCount > 0) {
             expandBtn = h("button", { type: "button", class: "result-expand", title: "Expand/collapse", text: "▾" });
-            pathPrefix.appendChild(expandBtn);
+            placeExpandArrow(pathPrefix, expandBtn);
         }
         var pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);
@@ -2968,8 +3002,8 @@ function isPrimaryResult(r) {
 // (t.view, see loadTarget) -- still fully editable from here on.
 var resultsHideFilters = [];
 function matchesHideFilter(result, f) {
-    if (f.status && String(result.status) !== String(f.status)) return false;
-    if (f.size && (result.size || "").trim().toLowerCase() !== f.size.trim().toLowerCase()) return false;
+    if (f.status && !wildcardMatch(f.status, result.status)) return false;
+    if (f.size && !wildcardMatch(f.size, result.size)) return false;
     if (f.parentPath) {
         var parentKey = normalizeKey(f.parentPath);
         var resultKey = normalizeKey(result.path);
@@ -2997,7 +3031,7 @@ function updateResultsFiltersCount() {
     document.getElementById("results-filters-btn").classList.toggle("active", n > 0);
 }
 resultsStatusInput.addEventListener("input", function () {
-    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^\d+$/.test(s); }).map(Number);
+    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^[\d*]+$/.test(s); });
     resultsStatusInput.classList.toggle("active", resultsStatusInput.value.trim().length > 0);
     updateResultsFiltersCount();
     renderResults();
@@ -3007,7 +3041,7 @@ function passesResultsFilters(r) {
     var query = resultsSearchInput.value.trim().toLowerCase();
     if (query && r.path.toLowerCase().indexOf(query) === -1) return false;
     if (resultsFuzzedBtn.classList.contains("active") && !((fuzzedPaths[normalizeKey(r.path)] && isPrimaryResult(r)) || isFuzzAncestor(r.path))) return false;
-    if (resultsStatusSet.length && resultsStatusSet.indexOf(r.status) === -1) return false;
+    if (resultsStatusSet.length && !resultsStatusSet.some(function (p) { return wildcardMatch(p, r.status); })) return false;
     if (resultsHideFilters.some(function (f) { return matchesHideFilter(r, f); })) return false;
     return true;
 }
@@ -3088,7 +3122,7 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
                 type: "button", class: "result-expand", title: "Expand/collapse",
                 text: forceVisible ? "▾" : "▸",
             });
-            pathPrefix.appendChild(expandBtn);
+            placeExpandArrow(pathPrefix, expandBtn);
         }
         var pathContent = h("span", { class: "tree-path-content" });
         pathCellInner.appendChild(pathContent);
@@ -3544,7 +3578,7 @@ function applyResultsView(view) {
     resultsFuzzedBtn.classList.toggle("active", !!view.fuzzedOnly);
     resultsStatusInput.value = view.statuses || "";
     resultsStatusInput.classList.toggle("active", resultsStatusInput.value.trim().length > 0);
-    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^\d+$/.test(s); }).map(Number);
+    resultsStatusSet = resultsStatusInput.value.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return /^[\d*]+$/.test(s); });
     updateResultsFiltersCount();
 }
 function loadTarget(t) {

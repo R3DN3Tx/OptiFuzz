@@ -822,7 +822,11 @@ tr.new-row { animation: flash 1.4s ease-out; }
    connector glyphs/expand arrow halfway down a wrapped row instead of
    keeping them pinned to line 1, where the actual node name they belong to
    is. No difference for the common unwrapped case, same as above. */
-.tree-path-prefix { flex-shrink: 0; display: inline-flex; align-items: flex-start; white-space: pre; }
+.tree-path-prefix { flex-shrink: 0; display: inline-flex; align-items: flex-start; white-space: pre; padding-left: 16px; }
+/* The expand arrow's slot, left of the row's own branch (placeExpandArrow in app.js): the negative margin lays it
+   over the blank end of the unit before it (or the prefix's gutter above), so it adds no width and every name
+   starts right after its branch whether its row has an arrow or not. */
+.result-expand.tree-expand-slot { flex-shrink: 0; width: 16px; margin-left: -16px; padding: 0; text-align: center; position: relative; }
 .tree-path-content { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 /* Redirect column now has a fixed width (table-layout: fixed above) -- a
    full absolute URL must wrap downward within it instead of overflowing. */
