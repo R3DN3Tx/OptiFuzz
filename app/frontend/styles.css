@@ -761,6 +761,10 @@ tr.new-row { animation: flash 1.4s ease-out; }
     white-space: pre;
     vertical-align: middle;
     display: inline-block;
+    /* Every unit is as tall as twice the height of the expand arrow's point, so the arm of a branch (at that point,
+       see .tree-branch-*) sits in the MIDDLE of its vertical: "├" is symmetric and "│" is as long as "├". With the
+       text box's own 15px, "├" ran on 3.5px below its arm and read as a tail (real, reported). */
+    min-height: 20.5px;
 }
 /* Real, reported bug fix (docs/identacion.png): a unit continuing an
    ancestor's "│" line downward needs that line to span this row's FULL
@@ -811,10 +815,10 @@ tr.new-row { animation: flash 1.4s ease-out; }
     background-image: linear-gradient(var(--muted), var(--muted)), linear-gradient(var(--muted), var(--muted));
     background-repeat: no-repeat;
 }
-/* The arm sits at the height of the expand arrow's point (the arrow is 17px tall from the same top, its point
-   ~10px down), not at the middle of the text box, so arrow and arm read as one line (explicit request); the
-   vertical of "└" runs down to it. */
-.tree-branch-tee { background-position: 0.5ch 0, 0.5ch 10px; background-size: 1.5px 100%, 2.5ch 1.5px; }
+/* The arm (9.5px to 11px) sits at the height of the expand arrow's point (the arrow is 17px tall from the same
+   top, its point ~10.25px down), so arrow and arm read as one line (explicit request); it is also the middle of
+   the 20.5px unit, so "├" is symmetric, and the vertical of "└" stops exactly at it. */
+.tree-branch-tee { background-position: 0.5ch 0, 0.5ch 9.5px; background-size: 1.5px 100%, 2.5ch 1.5px; }
 /* "└" is ONE box with a left and a bottom border, not two separate strokes: drawn apart, each one rounded to its
    own pixel at some zoom levels and the vertical stuck out below the arm like a tail (real, reported). */
 .tree-branch-elbow { background-image: none; position: relative; }
@@ -824,7 +828,7 @@ tr.new-row { animation: flash 1.4s ease-out; }
     left: 0.5ch;
     top: 0;
     width: 2.5ch;
-    height: 10px;
+    height: 9.5px;
     border-left: 1.5px solid var(--muted);
     border-bottom: 1.5px solid var(--muted);
     pointer-events: none;
