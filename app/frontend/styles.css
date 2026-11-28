@@ -811,8 +811,11 @@ tr.new-row { animation: flash 1.4s ease-out; }
     background-image: linear-gradient(var(--muted), var(--muted)), linear-gradient(var(--muted), var(--muted));
     background-repeat: no-repeat;
 }
-.tree-branch-tee { background-position: 0.5ch 0, 0.5ch 50%; background-size: 1.5px 100%, 2.5ch 1.5px; }
-.tree-branch-elbow { background-position: 0.5ch 0, 0.5ch 50%; background-size: 1.5px calc(50% + 0.75px), 2.5ch 1.5px; }
+/* The arm sits at the height of the expand arrow's point (the arrow is 17px tall from the same top, its point
+   ~10px down), not at the middle of the text box, so arrow and arm read as one line (explicit request); the
+   vertical of "└" runs down to it. */
+.tree-branch-tee { background-position: 0.5ch 0, 0.5ch 9.5px; background-size: 1.5px 100%, 2.5ch 1.5px; }
+.tree-branch-elbow { background-position: 0.5ch 0, 0.5ch 9.5px; background-size: 1.5px 11px, 2.5ch 1.5px; }
 /* Path column, two flex siblings (buildResultRow/buildNodeRow, Results and
    TREE both) -- real, reported bug this fixes: a path long enough to wrap
    onto a 2nd line used to start back at the column's own left edge, cutting
