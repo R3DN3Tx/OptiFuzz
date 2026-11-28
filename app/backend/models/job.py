@@ -48,6 +48,13 @@ class FuzzJob:
     created_at: str
     started_at: str | None = None
     ended_at: str | None = None
+    # Seconds the job has really spent RUNNING, summed over every run segment (a pause, an auto-pause, a
+    # failure and the time it then sat waiting never count). `running_since` is when the current segment
+    # started (None while not running). Real, reported bug: Elapsed was "now - started_at" minus the pauses
+    # the open page happened to see, so a job that failed and sat paused for days showed 92:06:26 after a
+    # reload or a resume. None = a job saved before this existed (the old estimate is all there is).
+    active_seconds: float | None = None
+    running_since: str | None = None
     total_wordlist_lines: int = 0
     # Estimated real HTTP-request count, extension-aware (raw lines expanded
     # by -e/-f, same rules dirsearch's own dictionary generation uses -- see
@@ -93,6 +100,25 @@ class FuzzJob:
     # normal job. Kept with the job so changing the word in Settings never changes how an old job is shown.
     fuzz_keyword: str = ""
 
+    def start_clock(self, at: str) -> None:
+        """A run segment starts: from now on its time counts as active."""
+        if self.active_seconds is None:
+            self.active_seconds = 0.0  # an old job: only what runs from now on can be measured
+        self.running_since = at
+
+    def stop_clock(self, at: str) -> None:
+        """The run segment ends (paused, failed, finished, stopped): its time is added to active_seconds."""
+        if self.running_since is None:
+            return
+        from datetime import datetime  # local: this module stays import-light
+
+        try:
+            spent = (datetime.fromisoformat(at) - datetime.fromisoformat(self.running_since)).total_seconds()
+        except ValueError:
+            spent = 0.0
+        self.active_seconds = (self.active_seconds or 0.0) + max(spent, 0.0)
+        self.running_since = None
+
     @property
     def fuzzed_path(self) -> str:
         """The place this job fuzzes, the one that carries its "Fuzzed" tag: its path without the query; for a job
@@ -133,6 +159,8 @@ class FuzzJob:
             "created_at": self.created_at,
             "started_at": self.started_at,
             "ended_at": self.ended_at,
+            "active_seconds": self.active_seconds,
+            "running_since": self.running_since,
             "total_wordlist_lines": self.total_wordlist_lines,
             "total_wordlist_requests": self.total_wordlist_requests,
             "completed_lines": self.completed_lines,
@@ -166,6 +194,8 @@ class FuzzJob:
             created_at=data["created_at"],
             started_at=data.get("started_at"),
             ended_at=data.get("ended_at"),
+            active_seconds=data.get("active_seconds"),
+            running_since=data.get("running_since"),
             total_wordlist_lines=data.get("total_wordlist_lines", 0),
             total_wordlist_requests=data.get("total_wordlist_requests", 0),
             completed_lines=data.get("completed_lines", 0),

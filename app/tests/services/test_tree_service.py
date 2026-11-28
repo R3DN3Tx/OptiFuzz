@@ -472,3 +472,54 @@ def test_a_slash_inside_a_query_does_not_create_ancestor_nodes(workspace_root) -
     assert "/search/?file=../../etc/passwd" in paths
     assert not any(p.startswith("/search/?file=") and p != "/search/?file=../../etc/passwd" for p in paths)
     assert not any(p.startswith("/?x=a") and p != "/?x=a/b/c" for p in paths)
+
+
+def test_an_implied_parent_shows_the_status_results_has_for_its_folder(workspace_root) -> None:
+    # Real, reported (after 1.1.6): adding "/a/b/c" left its parent at "-" although Results had it with a
+    # status and size -- dirsearch had found the folder as "/a/b/" and the implied node is "/a/b".
+    from backend.models.result import Result
+
+    project_id, target_id = _setup(workspace_root)
+    trs.add_path(project_id, target_id, "/a/b/c", source="result", status=200, size="1KB")
+    results = [
+        Result(job_id="j", time="", status=301, size="0B", url="https://t/a/b", path="/a/b"),
+        Result(job_id="j", time="", status=403, size="2KB", url="https://t/a/b/", path="/a/b/"),
+        Result(job_id="j", time="", status=200, size="5KB", url="https://t/a/", path="/a/"),
+    ]
+
+    views = {v["path"]: v for v in trs.tree_views(project_id, target_id, [], results)}
+
+    assert views["/a/b"]["status"]["status"] == 403  # the real answer, not the redirect to it
+    assert views["/a/b"]["status"]["size"] == "2KB"
+    assert views["/a"]["status"]["status"] == 200
+    assert views["/a/b/c"]["status"]["status"] == 200
+
+
+def test_a_node_added_by_hand_still_matches_its_own_spelling_only(workspace_root) -> None:
+    from backend.models.result import Result
+
+    project_id, target_id = _setup(workspace_root)
+    trs.add_path(project_id, target_id, "/x", source="manual")
+    results = [Result(job_id="j", time="", status=200, size="1B", url="https://t/x/", path="/x/")]
+
+    views = {v["path"]: v for v in trs.tree_views(project_id, target_id, [], results)}
+
+    assert views["/x"]["status"] is None
+
+
+def test_an_implied_parent_keeps_the_folder_answer_after_a_fuzz_hits_its_redirect(workspace_root) -> None:
+    from backend.models.result import Result
+
+    project_id, target_id = _setup(workspace_root)
+    trs.add_path(project_id, target_id, "/admin/deep/child.html", source="result", status=200, size="1KB")
+    # A later fuzz finds "/admin" (301 to "/admin/") and "/admin/" (200).
+    trs.record_fuzz_discoveries(project_id, target_id, "j2", [("/admin/", 200, "38B"), ("/admin", 301, "0B")])
+    results = [
+        Result(job_id="j2", time="", status=200, size="38B", url="https://t/admin/", path="/admin/"),
+        Result(job_id="j2", time="", status=301, size="0B", url="https://t/admin", path="/admin"),
+    ]
+
+    views = {v["path"]: v for v in trs.tree_views(project_id, target_id, [], results)}
+
+    assert views["/admin"]["status"]["status"] == 200
+    assert views["/admin"]["status"]["size"] == "38B"

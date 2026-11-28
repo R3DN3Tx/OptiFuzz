@@ -676,6 +676,13 @@ function formatElapsedMs(ms) {
 // static snapshot).
 function computeElapsedMs(job) {
     if (!job.started_at) return null;
+    // Time the job really ran (the live app's rule): pauses and failures never count.
+    if (job.active_seconds !== null && job.active_seconds !== undefined) {
+        var running = job.status === "RUNNING" && job.running_since
+            ? Math.max(0, new Date(DATA.generated_at).getTime() - new Date(job.running_since).getTime())
+            : 0;
+        return job.active_seconds * 1000 + running;
+    }
     var end = job.ended_at ? new Date(job.ended_at).getTime() : new Date(DATA.generated_at).getTime();
     return Math.max(0, end - new Date(job.started_at).getTime());
 }
@@ -993,7 +1000,8 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
         return h("div", { class: "hint", text: "Never fuzzed directly." });
     }
     var headCells = [];
-    var anyPattern = history.some(function (entry) { return entry.fuzz_keyword; });
+    // Not in a job's own details (hideStatus): its row already shows the path (live app's rule).
+    var anyPattern = !hideStatus && history.some(function (entry) { return entry.fuzz_keyword; });
     if (!hideStatus) headCells.push(h("th", { text: "Status" }));
     if (anyPattern) headCells.push(h("th", { text: "Path" }));
     headCells.push(
@@ -1051,7 +1059,7 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
                 : h("span", { text: String(entry.path || "").split(/[?#]/)[0] || "—" })]));
         }
         cells.push(
-            h("td", { text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?" }),
+            h("td", { class: "fuzz-history-wordlist", text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?", title: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") }),
             h("td", { text: extensionsCellText(entry.extensions || [], cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),
@@ -2261,6 +2269,13 @@ function formatElapsedMs(ms) {
 // static snapshot).
 function computeElapsedMs(job) {
     if (!job.started_at) return null;
+    // Time the job really ran (the live app's rule): pauses and failures never count.
+    if (job.active_seconds !== null && job.active_seconds !== undefined) {
+        var running = job.status === "RUNNING" && job.running_since
+            ? Math.max(0, new Date(DATA.generated_at).getTime() - new Date(job.running_since).getTime())
+            : 0;
+        return job.active_seconds * 1000 + running;
+    }
     var end = job.ended_at ? new Date(job.ended_at).getTime() : new Date(DATA.generated_at).getTime();
     return Math.max(0, end - new Date(job.started_at).getTime());
 }
@@ -2595,7 +2610,8 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
         return h("div", { class: "hint", text: "Never fuzzed directly." });
     }
     var headCells = [];
-    var anyPattern = history.some(function (entry) { return entry.fuzz_keyword; });
+    // Not in a job's own details (hideStatus): its row already shows the path (live app's rule).
+    var anyPattern = !hideStatus && history.some(function (entry) { return entry.fuzz_keyword; });
     if (!hideStatus) headCells.push(h("th", { text: "Status" }));
     if (anyPattern) headCells.push(h("th", { text: "Path" }));
     headCells.push(
@@ -2653,7 +2669,7 @@ function buildFuzzHistoryTable(history, hideStatus, path) {
                 : h("span", { text: String(entry.path || "").split(/[?#]/)[0] || "—" })]));
         }
         cells.push(
-            h("td", { text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?" }),
+            h("td", { class: "fuzz-history-wordlist", text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?", title: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") }),
             h("td", { text: extensionsCellText(entry.extensions || [], cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),

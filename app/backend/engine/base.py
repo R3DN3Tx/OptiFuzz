@@ -48,6 +48,10 @@ class FuzzingEngine(ABC):
     def detect_version(self) -> str | None:
         """Return the installed engine's version string, or None if undetectable."""
 
+    def detect_help(self) -> str | None:
+        """The engine's own list of command-line options (its --help text), or None if unavailable."""
+        return None
+
     def is_target_reachable(self, url: str) -> bool:
         """Quick pre-flight TCP connect check (2026-09-24, explicit request):
         without this, a job against a target with nothing listening on that

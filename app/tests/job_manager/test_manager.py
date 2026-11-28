@@ -1010,7 +1010,10 @@ def test_fix_output_command_line_rebuilds_the_real_command_headers_and_all(
 
     fixed_txt = txt_path.read_text(encoding="utf-8")
     assert "{extension}" not in fixed_txt
-    assert f"{output_base.name}.txt" in fixed_txt
+    # Only the command a person would type: none of the app's own plumbing (report files, config, launcher).
+    assert " as: dirsearch -u https://target.local/admin " in fixed_txt
+    for plumbing in (f"{output_base.name}.txt", " -o ", " -O ", "--config", "--no-color", "--full-url", "python", "import"):
+        assert plumbing not in fixed_txt
     assert "-e php,html" in fixed_txt
     assert "-f" in fixed_txt
     assert "Authorization: Basic abc123" in fixed_txt  # the real header, not <redacted>
@@ -1022,7 +1025,7 @@ def test_fix_output_command_line_rebuilds_the_real_command_headers_and_all(
 
     fixed_json = read_json(json_path)
     assert "{extension}" not in fixed_json["info"]["args"]
-    assert f"{output_base.name}.json" in fixed_json["info"]["args"]
+    assert fixed_json["info"]["args"].startswith("dirsearch -u https://target.local/admin ")
     assert "Authorization: Basic abc123" in fixed_json["info"]["args"]
 
 

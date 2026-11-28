@@ -93,6 +93,41 @@ function toggleCollapsed(routeKey, key) {
     savePref(`collapsed:${routeKey}`, [...set]);
 }
 
+// Collapse every group that has children / expand them all (Results' and TREE's "View" dropdown). Plain
+// actions, not toggles: nothing stays pressed.
+function collapseAllGroups(routeKey, hierarchy) {
+    const set = getCollapsedSet(routeKey);
+    if (hierarchy) {
+        for (const [key, children] of hierarchy.childrenOf) {
+            if (key !== "/" && children.length) set.add(key);
+        }
+    }
+    savePref(`collapsed:${routeKey}`, [...set]);
+}
+function expandAllGroups(routeKey) {
+    const set = getCollapsedSet(routeKey);
+    set.clear();
+    savePref(`collapsed:${routeKey}`, [...set]);
+}
+// "View ▾": a dropdown with "Expand all" and "Collapse all". `isOpen`/`onToggle` let the caller keep the open
+// state across its own re-renders; each action closes the dropdown.
+function buildViewDropdown({ isOpen, onToggle, onExpandAll, onCollapseAll }) {
+    const toggleBtn = h("button", { type: "button", class: "filter-chip view-toggle-btn", text: "View ▾" });
+    const popup = h("div", { class: "filters-popup view-popup" });
+    if (!isOpen) popup.setAttribute("hidden", "hidden");
+    const action = (text, run) => h("button", {
+        type: "button", class: "filter-chip", text,
+        onclick: (e) => { e.stopPropagation(); onToggle(false); run(); },
+    });
+    popup.appendChild(action("Expand all", onExpandAll));
+    popup.appendChild(action("Collapse all", onCollapseAll));
+    toggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onToggle(popup.hidden);
+    });
+    return { element: h("div", { class: "filters-dropdown" }, [toggleBtn, popup]), popup };
+}
+
 function routeKeyFor(route) {
     if (route.view === "projects" && route.folderId) return `projects/${route.folderId}`;
     if (route.view === "workspace") return `workspace/${route.projectId}/${route.targetId}/${route.tab}`;
@@ -434,6 +469,58 @@ function showModal(title, bodyText) {
         h("div", { class: "modal-body", text: bodyText }),
     ]));
     document.body.appendChild(overlay);
+}
+
+// New Fuzz -> Custom options -> "View options": every option of the dirsearch the app runs, as its own
+// --help-all prints them (asked from the backend each time, so it always matches the version in use), with a
+// filter box on top. Read only.
+let dirsearchHelpCache = null;
+async function showDirsearchOptions() {
+    const overlay = h("div", { class: "modal-overlay" });
+    function close() { overlay.remove(); document.removeEventListener("keydown", onKeydown); }
+    function onKeydown(e) { if (e.key === "Escape") close(); }
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+    document.addEventListener("keydown", onKeydown);
+    const title = h("h3", { text: "dirsearch options" });
+    const pre = h("pre", { class: "dirsearch-options-text", text: "Loading…" });
+    const { element: searchEl, input: search } = buildSearchInput({ placeholder: "Filter options…" });
+    let fullText = "";
+    // Keeps whole options: an option line plus the indented description lines under it.
+    function applyFilter() {
+        const query = search.value.trim().toLowerCase();
+        if (!query) { pre.textContent = fullText; return; }
+        // A block starts at every line that is not a description continuation (those are indented deeper).
+        const isOption = (line) => /^\s{2,6}-/.test(line);
+        const blocks = [];
+        for (const line of fullText.split("\n")) {
+            const continuation = /^\s{7,}\S/.test(line) && blocks.length;
+            if (continuation) blocks[blocks.length - 1].push(line);
+            else blocks.push([line]);
+        }
+        const shown = blocks.filter((b) => isOption(b[0]) && b.join("\n").toLowerCase().includes(query));
+        pre.textContent = shown.length ? shown.map((b) => b.join("\n")).join("\n") : "No option matches.";
+    }
+    search.addEventListener("input", applyFilter);
+    overlay.appendChild(h("div", { class: "modal-box dirsearch-options-box" }, [
+        h("div", { class: "modal-header" }, [
+            title,
+            h("button", { type: "button", class: "modal-close-btn", text: "✕", onclick: close }),
+        ]),
+        h("div", { class: "dirsearch-options-search" }, [searchEl]),
+        h("div", { class: "modal-body dirsearch-options-body" }, [pre]),
+    ]));
+    document.body.appendChild(overlay);
+    search.focus();
+    try {
+        if (!dirsearchHelpCache) dirsearchHelpCache = await api("/api/engine/help");
+        if (!dirsearchHelpCache.help) throw new Error("dirsearch did not print its options");
+        fullText = dirsearchHelpCache.help;
+        if (dirsearchHelpCache.version) title.textContent = `dirsearch options (${dirsearchHelpCache.version})`;
+        applyFilter();
+    } catch (err) {
+        dirsearchHelpCache = null;
+        pre.textContent = `Could not load the options: ${err.message}`;
+    }
 }
 
 // ---- Damaged data files ---------------------------------------------------
@@ -876,8 +963,10 @@ function buildFuzzHistoryPanel(history, hideStatus, onResultsClick) {
     // silently showed "—" for every Results row's Extensions column before
     // this fix, unnoticed until Date needed the same raw-job fallback.
     const anyDate = history.some((entry) => entry.date || entry.started_at || entry.created_at);
-    // Jobs made with the fuzz word fuzz a pattern, not one path: their pattern needs its own column to tell them apart.
-    const anyPattern = history.some((entry) => entry.fuzz_keyword);
+    // Jobs made with the fuzz word fuzz a pattern, not one path: in a history of SEVERAL jobs (Results/Tree) their pattern
+    // needs its own column to tell them apart. Never in JOBS' own details (hideStatus): the row above already shows
+    // that job's path, so the column only repeated it (explicit request).
+    const anyPattern = !hideStatus && history.some((entry) => entry.fuzz_keyword);
     let anyQuery = false;
     const rows = history.map((entry) => {
         const cfg = entry.config || {};
@@ -924,8 +1013,11 @@ function buildFuzzHistoryPanel(history, hideStatus, onResultsClick) {
                 ? buildFuzzPathText(fuzzShownPath(entry.path, entry.fuzz_keyword), entry.fuzz_keyword)
                 : h("span", { text: pathWithoutQuery(entry.path) || "—" })]));
         }
+        // A long wordlist name is cut with "…" inside its own column (the whole name on hover), never
+        // running over Extensions next to it (real, reported).
+        const wordlistText = (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?";
         cells.push(
-            h("td", { text: (entry.wordlist_sources || []).map(wordlistBaseName).join(", ") || "?" }),
+            h("td", { class: "fuzz-history-wordlist", text: wordlistText, title: wordlistText }),
             h("td", { text: extensionsCellText(extensions, cfg) }),
             headersCell,
             h("td", { text: other.join(" · ") || "—" }),
@@ -3294,6 +3386,12 @@ async function renderWorkspace(projectId, targetId, tab) {
     // client-side, per job id, for this render session only; resets on a
     // page reload, same as every other per-session UI state in this file.
     const jobTimerState = new Map(); // job_id -> { pausedAccumMs, pauseStartedAt, lastStatus }
+    // The last live job.progress of each RUNNING job. A REST job only carries the last checkpoint
+    // (completed_requests moves at a pause or every 15 s), so rebuilding the table (opening a job's
+    // details, any lifecycle event) used to put "(x/y)" back to that older number until the next tick:
+    // real, reported bug, the counter went back while the details were open.
+    const liveJobProgress = new Map(); // job_id -> job.progress payload
+    let refreshJobsSeq = 0; // see refreshJobs
 
     function updateJobTimerState(job) {
         let state = jobTimerState.get(job.id);
@@ -3312,6 +3410,15 @@ async function renderWorkspace(projectId, targetId, tab) {
 
     function computeElapsedMs(job) {
         if (!job.started_at) return null;
+        // The backend sums the time the job really ran (active_seconds, plus the current segment while
+        // RUNNING): pauses, failures and the time a job sat waiting never count, whatever this page saw.
+        if (job.active_seconds !== null && job.active_seconds !== undefined) {
+            const running = job.status === "RUNNING" && job.running_since
+                ? Math.max(0, Date.now() - new Date(job.running_since).getTime())
+                : 0;
+            return job.active_seconds * 1000 + running;
+        }
+        // Jobs saved before active_seconds existed: wall clock minus the pauses this page saw.
         const state = jobTimerState.get(job.id) || { pausedAccumMs: 0, pauseStartedAt: null };
         const startedMs = new Date(job.started_at).getTime();
         if (job.status === "PAUSED") {
@@ -3386,7 +3493,13 @@ async function renderWorkspace(projectId, targetId, tab) {
     }
 
     async function refreshJobs() {
+        // Lifecycle events come in bursts (Resume = job.queued then job.started a moment later), each starting
+        // its own fetch, and the answers can arrive out of order: the older one (QUEUED) used to win and the row
+        // stayed stale until the next event -- Elapsed frozen at the paused time while the job ran (found by the
+        // regression e2e). Only the answer to the latest call is drawn.
+        const seq = ++refreshJobsSeq;
         const jobs = await api(`/api/projects/${projectId}/targets/${targetId}/jobs`);
+        if (seq !== refreshJobsSeq) return;
         allJobs = jobs;
         jobsByPathKey = new Map();
         for (const j of jobs) {
@@ -3554,7 +3667,10 @@ async function renderWorkspace(projectId, targetId, tab) {
                     : buildClickablePath(job.path, target.base_url, pathWithoutQuery(job.path))]),
                 (() => {
                     const cell = h("td", { class: "jobs-progress-cell" });
-                    renderProgressCell(cell, formatProgress(job));
+                    const live = job.status === "RUNNING" ? liveJobProgress.get(job.id) : null;
+                    renderProgressCell(cell, live
+                        ? { pct: `${live.overall_percent}%`, detail: ` (${live.overall_done}/${live.overall_total})` }
+                        : formatProgress(job));
                     return cell;
                 })(),
                 h("td", { class: "jobs-col-center" }, [
@@ -3569,7 +3685,12 @@ async function renderWorkspace(projectId, targetId, tab) {
                         })
                         : h("span", { text: "0" }),
                 ]),
-                h("td", { class: "jobs-rate-cell", "data-rate-cell": job.id, text: formatRateCellText(job) }),
+                h("td", {
+                    class: "jobs-rate-cell", "data-rate-cell": job.id,
+                    text: job.status === "RUNNING" && liveJobProgress.has(job.id)
+                        ? `${liveJobProgress.get(job.id).rate}/s`
+                        : formatRateCellText(job),
+                }),
                 h("td", { class: "jobs-errors-cell", "data-errors-cell": job.id, text: formatErrorsCellText(job) }),
                 h("td", { class: "jobs-elapsed-cell", "data-elapsed-cell": job.id, text: formatElapsed(computeElapsedMs(job)) }),
                 h("td", { class: "job-delete-cell" }, [deleteBtn]),
@@ -3628,6 +3749,7 @@ async function renderWorkspace(projectId, targetId, tab) {
     let resultsSort = resultsViewMemo.sort || null; // { column: "status" | "size", dir: -1 | 1 } or null = original order
     let resultsStatusSet = parseStatusFilter(resultsStatusText);
     let resultsFiltersPopupOpen = false; // Results' "Filters ▾" dropdown -- same pattern as TREE's
+    let resultsViewPopupOpen = false; // "View ▾": Expand all / Collapse all
     let resultsHideRulesPopupOpen = false; // "Hide rules ▾" dropdown -- the add-form AND every rule live inside it
     // Persisted via the backend (ui-prefs), not just in-session -- explicit request:
     // hide rules used to reset on every tab switch, and should survive that
@@ -4440,7 +4562,7 @@ async function renderWorkspace(projectId, targetId, tab) {
             e.stopPropagation();
             resultsFiltersPopupOpen = !resultsFiltersPopupOpen;
             // Never both open at once -- opening one closes the other.
-            if (resultsFiltersPopupOpen) resultsHideRulesPopupOpen = false;
+            if (resultsFiltersPopupOpen) { resultsHideRulesPopupOpen = false; resultsViewPopupOpen = false; }
             renderResultsFilterUI();
         });
         bar.appendChild(h("div", { class: "filters-dropdown" }, [filtersToggleBtn, filtersPopup]));
@@ -4554,10 +4676,22 @@ async function renderWorkspace(projectId, targetId, tab) {
             e.stopPropagation();
             resultsHideRulesPopupOpen = !resultsHideRulesPopupOpen;
             // Never both open at once -- opening one closes the other.
-            if (resultsHideRulesPopupOpen) resultsFiltersPopupOpen = false;
+            if (resultsHideRulesPopupOpen) { resultsFiltersPopupOpen = false; resultsViewPopupOpen = false; }
             renderResultsFilterUI();
         });
         bar.appendChild(h("div", { class: "filters-dropdown" }, [hideToggleBtn, hidePopup]));
+
+        // "View ▾", right after Hide rules: expand or collapse every group of the list at once.
+        bar.appendChild(buildViewDropdown({
+            isOpen: resultsViewPopupOpen,
+            onToggle: (open) => {
+                resultsViewPopupOpen = open;
+                if (open) { resultsFiltersPopupOpen = false; resultsHideRulesPopupOpen = false; }
+                renderResultsFilterUI();
+            },
+            onExpandAll: () => { expandAllGroups(collapsedRouteKey); renderResultsTree(); },
+            onCollapseAll: () => { collapseAllGroups(collapsedRouteKey, lastResultsHierarchy); renderResultsTree(); },
+        }).element);
 
         filterBarContainer.appendChild(bar);
     }
@@ -4570,6 +4704,7 @@ async function renderWorkspace(projectId, targetId, tab) {
         let changed = false;
         if (resultsFiltersPopupOpen) { resultsFiltersPopupOpen = false; changed = true; }
         if (resultsHideRulesPopupOpen) { resultsHideRulesPopupOpen = false; changed = true; }
+        if (resultsViewPopupOpen) { resultsViewPopupOpen = false; changed = true; }
         if (changed) renderResultsFilterUI();
     }
     document.addEventListener("click", onDocumentClickCloseResultsFilters);
@@ -4646,6 +4781,8 @@ async function renderWorkspace(projectId, targetId, tab) {
             const data = JSON.parse(evt.data);
             if (data.job && data.job.target_id === targetId) {
                 knownJobIds.add(data.job.id);
+                // A new segment (or none at all) from here on: the previous live position no longer applies.
+                liveJobProgress.delete(data.job.id);
                 refreshJobs();
                 // TREE's own fuzz-history-per-node comes from a full node
                 // refetch, not from this stream directly -- without this a
@@ -4691,6 +4828,7 @@ async function renderWorkspace(projectId, targetId, tab) {
         // table, and this event can fire several times a second while a
         // job is running. Just update this row's own live cells directly.
         const data = JSON.parse(evt.data);
+        liveJobProgress.set(data.job_id, data);
         const row = jobsSection.querySelector(`tr[data-job-row="${data.job_id}"]`);
         const progressCell = row && row.children[4]; // Status(0), info(1), actions(2), Path(3), Progress(4)
         if (progressCell) {
@@ -5033,6 +5171,7 @@ async function renderTreeSection(projectId, targetId, baseUrl, onJobLaunched) {
         // children just show up as top-level instead of disappearing too.
         const visibleNodes = nodes.filter(passesTreeFilters);
         const hierarchy = buildPathHierarchy(visibleNodes, makeSyntheticTreeNode, treeSort);
+        lastTreeHierarchy = hierarchy;
 
         hierarchy.topLevel.forEach((top, i) => {
             appendNodeRows(hierarchy, top, 0, null, "", i === hierarchy.topLevel.length - 1);
@@ -5124,6 +5263,7 @@ async function renderTreeSection(projectId, targetId, baseUrl, onJobLaunched) {
     filtersToggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         filtersPopup.hidden = !filtersPopup.hidden;
+        if (!filtersPopup.hidden && treeView) treeView.popup.hidden = true;
     });
     function onDocumentClickCloseTreeFilters(e) {
         if (!document.body.contains(filtersPopup)) {
@@ -5137,7 +5277,27 @@ async function renderTreeSection(projectId, targetId, baseUrl, onJobLaunched) {
     document.addEventListener("click", onDocumentClickCloseTreeFilters);
     const filtersDropdown = h("div", { class: "filters-dropdown" }, [filtersToggleBtn, filtersPopup]);
 
-    const filterBar = h("div", { class: "filter-bar" }, [treeSearchInputEl, filtersDropdown]);
+    // "View ▾" (same as Results): expand or collapse every group of the tree at once.
+    let lastTreeHierarchy = null;
+    const treeView = buildViewDropdown({
+        isOpen: false,
+        onToggle: (open) => {
+            treeView.popup.hidden = !open;
+            if (open) filtersPopup.hidden = true;
+        },
+        onExpandAll: () => { expandAllGroups(collapsedRouteKey); renderRows(); },
+        onCollapseAll: () => { collapseAllGroups(collapsedRouteKey, lastTreeHierarchy); renderRows(); },
+    });
+    function onDocumentClickCloseTreeView(e) {
+        if (!document.body.contains(treeView.element)) {
+            document.removeEventListener("click", onDocumentClickCloseTreeView);
+            return;
+        }
+        if (!treeView.element.contains(e.target)) treeView.popup.hidden = true;
+    }
+    document.addEventListener("click", onDocumentClickCloseTreeView);
+
+    const filterBar = h("div", { class: "filter-bar" }, [treeSearchInputEl, filtersDropdown, treeView.element]);
     // Add path + search/filters on the same row (wraps to a second line on
     // a narrow window rather than overflowing).
     const toolbar = h("div", { class: "tree-toolbar tree-toolbar-sticky" }, [addForm, filterBar]);
@@ -5689,7 +5849,14 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
                 h("button", { type: "button", text: "+ Add header", onclick: () => addHeaderRow() }),
             ]),
             h("div", { class: "custom-options-group" }, [
-                h("label", { text: "Custom options" }),
+                h("div", { class: "custom-options-label-row" }, [
+                    h("label", { text: "Custom options" }),
+                    h("button", {
+                        type: "button", class: "link-btn view-options-btn", text: "View options",
+                        title: "Every option of the dirsearch this app runs",
+                        onclick: (e) => { e.preventDefault(); showDirsearchOptions(); },
+                    }),
+                ]),
                 customOptionsInput,
                 h("span", {
                     class: "hint",
@@ -5867,7 +6034,22 @@ function buildWordlistPicker(tree, targetDefaultPath) {
         }
         return out;
     }
-    const allFiles = flatten(tree, "");
+    let allFiles = flatten(tree, "");
+
+    // The folder on disk can change while this form is open (a folder or file copied into the wordlists folder,
+    // another folder chosen in Settings): every time the list is opened it is read again, so it is there at
+    // once instead of after leaving the target and coming back (real, reported).
+    async function reloadTree() {
+        let fresh;
+        try {
+            fresh = await api("/api/wordlists");
+        } catch (e) {
+            return; // keeps what it had
+        }
+        tree = fresh;
+        allFiles = flatten(tree, "");
+        if (!popup.hidden) refreshTree();
+    }
 
     function select(file, label) {
         selectedPath = file.path;
@@ -5957,7 +6139,10 @@ function buildWordlistPicker(tree, targetDefaultPath) {
     button.addEventListener("click", (e) => {
         e.stopPropagation();
         popup.hidden = !popup.hidden;
-        if (!popup.hidden) searchInput.focus();
+        if (!popup.hidden) {
+            searchInput.focus();
+            reloadTree();
+        }
     });
 
     function onDocumentClick(e) {

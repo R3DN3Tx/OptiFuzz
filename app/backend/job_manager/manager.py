@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -135,6 +136,10 @@ _PROGRESS_TEXT_RE = re.compile(r"\d+%\s+\d+/\d+")
 STDOUT_TAIL_CHARS = 4096
 # How often the auto-pause watcher reads what dirsearch appended to its --log file.
 LOG_WATCH_INTERVAL_SECONDS = 0.2
+# How often the live progress is read from that log when the progress bar is silent, and over how many
+# of those reads the rate shown next to it is averaged (~5 s).
+LOG_PROGRESS_INTERVAL_SECONDS = 0.5
+LOG_PROGRESS_RATE_SAMPLES = 10
 # The last progress dirsearch printed may trail the true end a little; only an end
 # further from the total than this (a fraction of it, or a few threads' worth) is
 # treated as "stopped early".
@@ -279,6 +284,9 @@ class JobManager:
                         # console python.exe that ended, nothing stops its child). Two scans of the same job
                         # would write the same report, so a leftover one is ended before the job is paused.
                         _end_leftover_scan(job.pid)
+                        # The previous session ended while this segment ran, at a moment nobody recorded:
+                        # the last time anything of the job was written is the closest honest end.
+                        job.stop_clock(_last_written_at(job_file, job))
                         job.status = JobStatus.PAUSED
                         job.pid = None
                         # Not a deliberate user Pause -- the app/process
@@ -326,6 +334,7 @@ class JobManager:
             config=config_to_dict(config),
             status=JobStatus.QUEUED,
             created_at=now_iso(),
+            active_seconds=0.0,
             total_wordlist_lines=resolved.total_lines,
             total_wordlist_requests=resolved.total_requests,
             wordlist_sources=[str(p) for p in wordlist_files],
@@ -359,6 +368,9 @@ class JobManager:
 
     def engine_version(self) -> str | None:
         return self._engine.detect_version()
+
+    def engine_help(self) -> str | None:
+        return self._engine.detect_help()
 
     def get_target_concurrency(self, target_id: str) -> int:
         return app_settings.get_target_concurrency(target_id) or self._default_max_concurrent_jobs
@@ -617,6 +629,7 @@ class JobManager:
         # instead of continuing from where the job actually started.
         if job.started_at is None:
             job.started_at = now_iso()
+        job.start_clock(now_iso())
         self._save(job)
         self._publish("job.started", job)
 
@@ -868,10 +881,14 @@ class JobManager:
         try:
             config = config_from_dict(job.config)
             wordlist_display = ",".join(job.wordlist_sources) if job.wordlist_sources else "<wordlist>"
-            argv = self._engine.build_command(
-                config, wordlist_file=Path(wordlist_display), output_base=output_base
-            )
-            command_line = " ".join(str(a) for a in argv)
+            display = getattr(self._engine, "display_command", None)
+            if display is not None:
+                command_line = display(config, wordlist=wordlist_display)
+            else:
+                argv = self._engine.build_command(
+                    config, wordlist_file=Path(wordlist_display), output_base=output_base
+                )
+                command_line = " ".join(str(a) for a in argv)
         except Exception:
             return  # best-effort -- a stale header is not worth failing the job over
 
@@ -880,26 +897,30 @@ class JobManager:
         try:
             if layout.path_is_file(txt_path):
                 text = layout.read_text(txt_path)
-                new_first_line = re.sub(
-                    r"^(# Dirsearch started at .* as: ).*$",
-                    lambda m: m.group(1) + command_line.replace("{extension}", "txt", 1),
-                    text,
-                    count=1,
-                    flags=re.MULTILINE,
-                )
-                if new_first_line != text:
-                    layout.write_text(txt_path, new_first_line)
+                cleaned = _clean_plain_report(text, command_line)
+                if cleaned != text:
+                    layout.write_text(txt_path, cleaned)
         except OSError:
             pass  # best-effort -- a stale header is not worth failing the job over
         try:
             if layout.path_is_file(json_path):
                 data = json.loads(layout.read_text(json_path))
-                real_args = command_line.replace("{extension}", "json", 1)
-                if data.get("info", {}).get("args") != real_args:
-                    data.setdefault("info", {})["args"] = real_args
+                if data.get("info", {}).get("args") != command_line:
+                    data.setdefault("info", {})["args"] = command_line
                     layout.write_text(json_path, json.dumps(data, sort_keys=True, indent=4))
         except (OSError, ValueError, KeyError):
             pass
+
+    def tidy_raw_report(self, job_id: str) -> None:
+        """Rewrites a FINISHED job's raw report (and its outputs-mirror copy) with the clean header, so a job
+        that ended before that cleaning existed reads the same in the Raw view. Never touches a job that may
+        still be written to (queued, running, paused)."""
+        job = self.get_job(job_id)
+        if job.status not in TERMINAL_STATUSES:
+            return
+        output_base = layout.job_output_base_current(job.project_id, job.target_id, job)
+        self._fix_output_command_line(job, output_base)
+        self._mirror_output_if_configured(job, output_base)
 
     def _mirror_output_if_configured(self, job: FuzzJob, output_base: Path) -> None:
         try:
@@ -1004,7 +1025,15 @@ class JobManager:
             self._terminate_with_escalation(proc)
 
         stderr_lines: list[str] = []
-        progress_state: dict[str, Any] = {"last": None, "tail": ""}
+        # "log_done": how many of THIS segment's wordlist requests dirsearch has logged an answer for
+        # (see _watch_log_for_progress) -- the live position when its progress bar stays silent.
+        progress_state: dict[str, Any] = {"last": None, "tail": "", "log_done": 0}
+        # Built once per segment (a set, so each log record is checked in O(1) however long the
+        # wordlist is), from THIS segment's remainder -- the same slice a resume actually requests.
+        wordlist_paths = all_line_variants(
+            lines[base_lines:], list(config.extensions), config.force_extensions,
+        )
+        base_path = urlparse(config.url).path.rstrip("/") + "/"
         stdout_thread = threading.Thread(
             target=self._read_stdout,
             args=(job, proc, batcher, progress_state, lines, config, base_lines, base_requests, base_errors),
@@ -1016,29 +1045,25 @@ class JobManager:
         stdout_thread.start()
         stderr_thread.start()
         log_stop = threading.Event()
-        log_thread = None
+        log_threads = [threading.Thread(
+            target=self._watch_log_for_progress,
+            args=(job, log_file, log_stop, wordlist_paths, base_path, progress_state, base_requests, base_errors),
+            daemon=True,
+        )]
         if job.pause_on_status:
-            log_thread = threading.Thread(
+            log_threads.append(threading.Thread(
                 target=self._watch_log_for_pause_status,
-                args=(
-                    job, proc, log_file, set(job.pause_on_status), log_stop,
-                    # Built once per segment (a set, so the watcher's own per-record check stays O(1)
-                    # however long the wordlist is), from THIS segment's remainder -- the same slice
-                    # a resume actually requests.
-                    all_line_variants(
-                        lines[base_lines:], list(config.extensions), config.force_extensions,
-                    ),
-                    urlparse(config.url).path.rstrip("/") + "/",
-                ),
+                args=(job, proc, log_file, set(job.pause_on_status), log_stop, wordlist_paths, base_path),
                 daemon=True,
-            )
+            ))
+        for log_thread in log_threads:
             log_thread.start()
 
         exit_code = proc.wait()
         stdout_thread.join()
         stderr_thread.join()
         log_stop.set()
-        if log_thread is not None:
+        for log_thread in log_threads:
             log_thread.join()
 
         with self._lock:
@@ -1217,7 +1242,9 @@ class JobManager:
                 progress_state["last"] = progress
                 now = time.monotonic()
                 if now - last_progress_published_at >= PROGRESS_PUBLISH_MIN_INTERVAL_SECONDS:
-                    self._publish_progress(job, progress, base_requests, base_errors)
+                    # Never behind what the log already proves answered (see _watch_log_for_progress):
+                    # the bar and the log publishing different positions would make the bar jump back.
+                    self._publish_progress(job, self._with_log_position(progress, progress_state), base_requests, base_errors)
                     last_progress_published_at = now
                 if now - last_checkpoint_saved_at >= PERIODIC_CHECKPOINT_INTERVAL_SECONDS:
                     self._save_periodic_checkpoint(job, lines, config, progress, base_lines, base_requests)
@@ -1229,8 +1256,82 @@ class JobManager:
         # else is ever coming now, so it's safe to trust it's complete.
         self._emit_parsed_results(job, parser.flush(), batcher, pause_statuses, proc)
         if progress_state["last"] is not None:
-            self._publish_progress(job, progress_state["last"], base_requests, base_errors)  # make sure the final state always lands
+            # make sure the final state always lands
+            self._publish_progress(job, self._with_log_position(progress_state["last"], progress_state), base_requests, base_errors)
         proc.stdout.close()
+
+    @staticmethod
+    def _with_log_position(progress: ParsedProgress, progress_state: dict[str, Any]) -> ParsedProgress:
+        log_done = progress_state.get("log_done", 0)
+        if log_done <= progress.index:
+            return progress
+        return dataclasses.replace(progress, index=min(log_done, progress.length) if progress.length > 0 else log_done)
+
+    def _watch_log_for_progress(
+        self,
+        job: FuzzJob,
+        log_file: Path,
+        stop: threading.Event,
+        wordlist_paths: set[str],
+        base_path: str,
+        progress_state: dict[str, Any],
+        base_requests: int,
+        base_errors: int,
+    ) -> None:
+        """Live progress for a run whose progress bar stays silent.
+
+        dirsearch redraws its bar only when a request is NOT a hit (`update_progress_bar` runs from its
+        not-found callback, lib/controller/controller.py); a hit only prints its result line. A fuzz where
+        nearly every word answers (real, reported case: "/indexes/FUZZ/search", one hit per index) showed
+        "0% (0/3558)" the whole time while results kept arriving. Its --log, though, records one line per
+        answer, hits included: counting the answers to THIS segment's wordlist words (dirsearch's own
+        calibration probes are not words of the wordlist, so they do not count) gives the position. Only
+        used for what is shown; the pause checkpoint keeps its own, safer, rules."""
+        position = 0
+        pending = b""
+        done = 0
+        published = 0
+        samples: deque[tuple[float, int]] = deque(maxlen=LOG_PROGRESS_RATE_SAMPLES)
+        segment_total = max(job.total_wordlist_requests - base_requests, 0)
+        while not stop.wait(LOG_PROGRESS_INTERVAL_SECONDS):
+            try:
+                with open(log_file, "rb") as handle:
+                    handle.seek(0, 2)
+                    if handle.tell() < position:  # rotated (log-file-size): the new file starts from 0
+                        position = 0
+                        pending = b""
+                    handle.seek(position)
+                    data = handle.read()
+            except OSError:
+                continue  # dirsearch has not created the log yet
+            position += len(data)
+            *complete, pending = (pending + data).split(b"\n")
+            for raw in complete:
+                record = parse_request_record(raw.decode("utf-8", errors="replace"))
+                if record and self._is_wordlist_request(job, record[1], wordlist_paths, base_path):
+                    done += 1
+            progress_state["log_done"] = done
+            now = time.monotonic()
+            samples.append((now, done))
+            last = progress_state["last"]
+            if done <= published or (last is not None and last.index >= done):
+                continue  # nothing new, or the bar itself is ahead and already publishes it
+            published = done
+            first_at, first_done = samples[0]
+            rate = round((done - first_done) / (now - first_at)) if now > first_at else 0
+            length = last.length if last is not None and last.length > 0 else segment_total
+            self._publish_progress(
+                job,
+                ParsedProgress(
+                    percent=0,
+                    index=min(done, length) if length else done,
+                    length=length,
+                    rate=rate,
+                    errors=last.errors if last is not None else 0,
+                ),
+                base_requests,
+                base_errors,
+            )
 
     def _compute_checkpoint(
         self,
@@ -1643,6 +1744,7 @@ class JobManager:
         # the previous state -- e.g. RUNNING, which reloads as PAUSED -- even
         # though this instance already reports the job as finished.
         ended_at = now_iso()
+        job.stop_clock(ended_at)
         data = job.to_dict()
         data["status"] = status.value
         data["ended_at"] = ended_at
@@ -1652,6 +1754,50 @@ class JobManager:
 
     def _publish(self, name: str, job: FuzzJob) -> None:
         self._event_bus.publish(name, {"job": job.to_dict()})
+
+
+_REPORT_HEADER_RE = re.compile(r"^# Dirsearch started at (?P<at>.*?) as: ")
+_REPORT_RESULT_RE = re.compile(r"^\d{3}\s")
+
+
+def _clean_plain_report(text: str, command_line: str) -> str:
+    """The job's raw .txt as the Raw view should read: ONE header line with the command the job ran, then the
+    results, one per line.
+
+    dirsearch's own header holds its whole argv, and with the app's -c launcher that is several lines of Python
+    code before the real options. Real, reported bug: only the first of those lines used to be replaced (with a
+    command that itself held the launcher again), so the code piled up once more on every resume. The header
+    is now everything from the first line to the first result or blank line, whatever it holds, and is written
+    back as a single line. The blank line dirsearch leaves after every result on Windows (its "\\r\\n" written
+    through a text-mode file) goes too."""
+    lines = text.splitlines()
+    if not lines or not (match := _REPORT_HEADER_RE.match(lines[0])):
+        return text
+    body_at = 1
+    while body_at < len(lines) and lines[body_at].strip() and not _REPORT_RESULT_RE.match(lines[body_at]):
+        body_at += 1
+    body = [line for line in lines[body_at:] if line.strip()]
+    return "\n".join([f"# Dirsearch started at {match.group('at')} as: {command_line}", *body]) + "\n"
+
+
+def _last_written_at(job_file: Path, job: FuzzJob) -> str:
+    """ISO time of the latest write to the job's file or its raw report (a run writes both as it goes)."""
+    from datetime import datetime, timezone
+
+    # f"{base}.txt", never with_suffix: an output stem can hold dots ("example.com_api").
+    bases = (
+        layout.job_output_base_for(job.project_id, job.target_id, job.id, job.output_stem, job.output_flat),
+        layout.job_output_base_working(job.project_id, job.target_id, job.id),
+    )
+    times = []
+    for path in (job_file, *(Path(f"{base}.txt") for base in bases)):
+        try:
+            times.append(path.stat().st_mtime)
+        except OSError:
+            pass
+    if not times:
+        return job.running_since or now_iso()
+    return datetime.fromtimestamp(max(times), timezone.utc).isoformat()
 
 
 def _finding_key(result: Result) -> tuple:

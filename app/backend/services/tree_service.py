@@ -400,6 +400,25 @@ def primary_paths(entries: list[tuple[str, int | None]]) -> dict[str, str]:
     return chosen
 
 
+def _created_implied(node: TreeNode) -> bool:
+    """A node that came into the tree because a deeper path was added ("/a" and "/a/b" for "/a/b/c"): it stands
+    for the folder, whichever of its two spellings answered. A later fuzz that hits "/a/b" (the 301 to "/a/b/")
+    must not hide the folder's real answer either."""
+    return bool(node.discoveries) and node.discoveries[0].source == "ancestor"
+
+
+def _implied_parent_status(path: str, latest: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The status/size Results has for an implied parent. Real, reported bug: adding "/a/b/c" to the tree
+    left its parent "/a/b" at "-" although Results showed it with a status and size -- the parent was created
+    as "/a/b" and dirsearch had found the folder as "/a/b/". Either spelling is the same place here; a real
+    answer wins over a redirect, then the spelling of the node itself."""
+    key = _key_for_comparison(path)
+    spellings = [path] + [p for p in (key, f"{key}/") if p != path]
+    found = [latest[p] for p in spellings if p in latest]
+    real = [s for s in found if s["status"] not in REDIRECT_STATUSES]
+    return (real or found or [None])[0]
+
+
 def node_to_view(node: TreeNode, jobs: list[FuzzJob]) -> dict[str, Any]:
     data = node.to_dict()
     data["status"] = latest_status(node)
@@ -419,6 +438,8 @@ def tree_views(project_id: str, target_id: str, jobs: list[FuzzJob], results: li
         view = node_to_view(node, jobs)
         if view["status"] is None:
             view["status"] = latest.get(node.path)
+        if _created_implied(node) and (view["status"] is None or view["status"]["status"] in REDIRECT_STATUSES):
+            view["status"] = _implied_parent_status(node.path, latest) or view["status"]
         views.append(view)
     primary = primary_paths(
         [(v["path"], v["status"]["status"] if v["status"] else None) for v in views]

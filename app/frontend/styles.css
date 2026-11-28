@@ -601,6 +601,18 @@ details.advanced input[type="checkbox"] { width: auto; padding: 0; }
 
 .custom-options-group { display: flex; flex-direction: column; gap: 4px; }
 .custom-options-group label { font-size: 12.5px; }
+.custom-options-label-row { display: flex; align-items: baseline; gap: 8px; }
+/* Small and quiet next to "Custom options": a text link, not a button. */
+.view-options-btn {
+    background: none; border: none; padding: 0; font-size: 11px; color: var(--accent); cursor: pointer;
+    text-decoration: underline; text-underline-offset: 2px;
+}
+.view-options-btn:hover { color: var(--text); }
+.dirsearch-options-box { max-width: 820px; height: 80vh; }
+.dirsearch-options-search { padding: 10px 14px 0; }
+.dirsearch-options-body { white-space: normal; }
+.dirsearch-options-text { margin: 0; font-family: var(--mono); font-size: 12px; white-space: pre; color: var(--text); user-select: text; }
+.dirsearch-options-body { overflow-x: auto; }
 .default-headers-group { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 details.advanced .default-headers-group > summary { padding: 0; }
 .default-headers-group summary { cursor: pointer; }
@@ -1215,6 +1227,14 @@ section > h2, section > .section-header-row > h2 { font-size: 13px; text-transfo
 .fuzz-history-table.no-status th:nth-child(4), .fuzz-history-table.no-status td:nth-child(4) { width: 32%; padding-left: 4px; }
 .fuzz-history-table.no-status th:nth-child(5), .fuzz-history-table.no-status td:nth-child(5) { width: 12%; }
 .fuzz-history-table.no-status th:nth-child(6), .fuzz-history-table.no-status td:nth-child(6) { width: 5%; }
+/* A long wordlist name: one line, cut with "…" at its column's edge (the full name is the cell's title). */
+.fuzz-history-table td.fuzz-history-wordlist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
+/* ...and the "…" lands a clear gap before Extensions (explicit request: it was cut right against it). Listed per
+   table variant so it wins over their own column padding rules (same specificity, declared later). */
+.fuzz-history-table td.fuzz-history-wordlist,
+.fuzz-history-table.no-status td.fuzz-history-wordlist,
+.fuzz-history-table.with-path td.fuzz-history-wordlist,
+.fuzz-history-table.no-status.with-path td.fuzz-history-wordlist { padding-right: 16px; }
 /* Raw column: the arrow that opens the job's raw .txt. */
 .fuzz-history-table .raw-link-btn { padding: 2px 4px; }
 .fuzz-history-table .raw-link-btn.raw-static { cursor: default; }

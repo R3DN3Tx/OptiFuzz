@@ -170,7 +170,7 @@ Click **Advanced options** under the form to see them.
 - **Auto-pause on status codes**: the status codes that make the job pause. You can list any codes you want, separated by commas (default `429,503`). Leave it empty to turn auto-pause off. See [Auto-pause and early stops](#6-auto-pause-and-early-stops).
 - **Concurrent fuzzes**: how many jobs of this target run at the same time (default 2, at most 10). It applies immediately and only to this target.
 - **Extra headers (-H)**: one header per row, written as `Name: value`. The value can contain colons, as in `Authorization: Bearer abc:def`. **+ Add header** adds a row and **×** removes it.
-- **Custom options**: any other dirsearch flag, written exactly as on the dirsearch command line, for example `--max-rate 50 --timeout 10 --proxy 127.0.0.1:8080`. It is added after everything else. This includes dirsearch's recursion flags, which OptiFuzz does not officially support: read [Fuzzing deeper](#9-fuzzing-deeper) before using them.
+- **Custom options**: any other dirsearch flag, written exactly as on the dirsearch command line, for example `--max-rate 50 --timeout 10 --proxy 127.0.0.1:8080`. It is added after everything else. The small **View options** link next to the label lists every option of the dirsearch version OptiFuzz runs (its own `--help-all`), with a filter box on top. This includes dirsearch's recursion flags, which OptiFuzz does not officially support: read [Fuzzing deeper](#9-fuzzing-deeper) before using them.
 - **Default headers**: dirsearch adds `User-Agent`, `Accept`, `Accept-Encoding`, `Keep-Alive` and `Cache-Control` to every request, and `-H` can only override them. Untick a header to stop sending it (for example `Keep-Alive`, which servers answering over HTTP/2 reject). The title shows how many are turned off.
 
 ### What is remembered
@@ -193,7 +193,7 @@ Each job is a row of the **Running / Jobs** table:
 - **Results**: how many findings the job has. Click the number to go straight to the Results of that fuzzed path. Identical findings are counted once.
 - **Rate**: requests per second while running, and the average once the job has stopped.
 - **Errors**: failed requests, counted over the whole job. Pausing and resuming does not reset it.
-- **Elapsed**: running time. It stops counting while the job is paused.
+- **Elapsed**: the time the job has really spent running, added up over every run. Time spent paused, auto-paused or failed (waiting for a Resume) never counts, also after closing and reopening the app.
 - **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: deletes a finished job with its results and output file. It does not remove any path from the Tree; the **Fuzzed** tag of the paths that job fuzzed just stops listing it.
 
 ### Job states
@@ -224,7 +224,7 @@ The same table appears when you click a **Fuzzed** tag in Results or Tree, with 
 
 #### The Raw column
 
-The last column of every details table, **Raw**, has an arrow pointing up and to the right <img src="images/icons/raw.svg" width="16" alt="raw file arrow icon"> on each row. It opens the raw `.txt` that dirsearch wrote for that job.
+The last column of every details table, **Raw**, has an arrow pointing up and to the right <img src="images/icons/raw.svg" width="16" alt="raw file arrow icon"> on each row. It opens the raw `.txt` that dirsearch wrote for that job: one first line with the command the job ran (`dirsearch` and every option it was launched with, as you would type it, without OptiFuzz's own internal flags), then the results, one per line.
 
 It opens the **copy kept in the [Outputs mirror](#outputs-mirror)**, not the original file. This is on purpose: the original raw files are what feed OptiFuzz (it reads the results from them), so opening them from here could end up modifying them by accident. The copy is the one to read, search or edit freely.
 
@@ -311,6 +311,7 @@ All of these are remembered for each target, even after restarting the app.
 - **Filters** has two options: **Fuzzed**, to show only paths that were fuzzed, and **Status**, to show only the codes you list, separated by commas (`200,301`).
 - **Sort by Status or Size**: click the **Status** or **Size** header (in Results and in the Tree, also in exported reports). The first click sorts descending (grey ▼), the second ascending (grey ▲), the third goes back to the original order. Parents are sorted among themselves and, inside each parent, its children among themselves, so a child never leaves its parent. Rows with no status or size always go last.
 - **Hide rules** keep the rows you do not want to see out of the list. Nothing is deleted: remove a rule and those rows come back.
+- **View** has **Expand all** and **Collapse all**: they open or close every folder of the list at once (the Tree has the same menu).
 
 #### Hide rules
 
@@ -349,7 +350,7 @@ If you add a deep path such as `/api/v2/internal`, its parents (`/api`, `/api/v2
 - **Note**: write directly in the row; it saves when you click elsewhere and grows as you type.
 - **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: removes the path and any paths under it, after asking. It never deletes jobs or results.
 
-**Search path…** and **Filters** work as in Results. Filters has **Interesting**, to show only starred paths, and **Fuzzed**. **Export URLs (TXT)** is described in [Exporting](#export-urls-txt).
+**Search path…**, **Filters** and **View** work as in Results. Filters has **Interesting**, to show only starred paths, and **Fuzzed**. When you add a path, its parent folders appear too; if Results has a status and size for a parent folder, the Tree shows them on that parent. **Export URLs (TXT)** is described in [Exporting](#export-urls-txt).
 
 ---
 

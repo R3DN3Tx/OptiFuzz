@@ -65,6 +65,9 @@ class MockDirsearchEngine(FuzzingEngine):
     def detect_version(self) -> str | None:
         return MOCK_ENGINE_VERSION
 
+    def detect_help(self) -> str | None:
+        return "Usage: mock [options]\n\nOptions:\n  -t THREADS, --threads=THREADS\n                        Number of threads"
+
     def is_target_reachable(self, url: str) -> bool:
         # Mock target URLs are never real sockets -- the base class's real TCP-connect check would fail every
         # single mock-engine test otherwise.

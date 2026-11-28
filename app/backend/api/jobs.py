@@ -167,6 +167,10 @@ def open_raw_mirror(job_id: str, job_manager: JobManager = Depends(get_job_manag
     if not info["exists"]:
         raise HTTPException(status_code=404, detail="The mirrored copy does not exist yet (the job has not finished)")
     try:
+        job_manager.tidy_raw_report(job_id)  # a job that ended before the clean header existed
+    except Exception:
+        pass  # best-effort: the file opens as it is
+    try:
         output_mirror_service.open_file(Path(info["path"]))
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Could not open the file: {exc}") from exc

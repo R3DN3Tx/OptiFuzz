@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +39,18 @@ _NO_DEFAULT_EXTENSIONS_CONFIG_PATH = Path(__file__).resolve().parent / "optifuzz
 # (dirsearch ships 429): at the first 429 dirsearch silently ends the whole scan, before it
 # prints that response and with exit code 0, so OptiFuzz's auto-pause on 429/503 never saw it.
 _DEFAULT_EXTENSIONS_CONFIG_PATH = Path(__file__).resolve().parent / "optifuzz_dirsearch_config_default_ext.ini"
+
+
+# What build_command adds for the app itself, never something the person chose (see display_command).
+_PLUMBING_FLAGS_WITH_VALUE = frozenset({"-O", "-o", "--config", "--log"})
+_PLUMBING_FLAGS = frozenset({"--no-color", "--full-url"})
+
+
+def _quote_for_display(part: str) -> str:
+    """Double quotes around a value with spaces or shell characters ("Authorization: Bearer x")."""
+    if part and not re.search(r"""[\s"'`$&|;<>()*?!#]""", part):
+        return part
+    return '"' + part.replace('"', '\\"') + '"'
 
 
 def _default_python_executable() -> str:
@@ -233,6 +247,56 @@ class DirsearchEngine(FuzzingEngine):
 
     def parse_line(self, line: str) -> ParsedResult | None:
         return parse_result_line(line)
+
+    def display_command(self, config: DirsearchJobConfig, *, wordlist: str) -> str:
+        """The command a job ran, as a person would type it: "dirsearch" and every option that decides what is
+        requested (-u, -w, -t, -e, -f, headers, cookie, custom options...), nothing of the app's own plumbing
+        (the interpreter and its -c launcher, the report files -o/-O, --config, --log, --no-color, --full-url).
+        Built from the same build_command() that started dirsearch, so the two can never disagree."""
+        argv = self.build_command(config, wordlist_file=Path("w"), output_base=Path("o"), log_file=Path("l"))
+        argv = argv[1 + len(self._launch_args(config)):]  # the interpreter and the launcher
+        shown: list[str] = ["dirsearch"]
+        index = 0
+        while index < len(argv):
+            arg = argv[index]
+            if arg in _PLUMBING_FLAGS_WITH_VALUE:
+                index += 2
+                continue
+            if arg in _PLUMBING_FLAGS:
+                index += 1
+                continue
+            if arg == "-w":
+                shown += ["-w", wordlist]
+                index += 2
+                continue
+            shown.append(arg)
+            index += 1
+        return " ".join(_quote_for_display(part) for part in shown)
+
+    def detect_help(self) -> str | None:
+        """Every option of the dirsearch this app runs (`--help-all`), for New Fuzz -> Custom options ->
+        "View options". Read from the installed copy each time it is asked, never a hardcoded list, so it
+        always matches the version actually used."""
+        env = os.environ.copy()
+        env["COLUMNS"] = "100"  # optparse wraps the descriptions to this width
+        try:
+            proc = subprocess.run(
+                [self._python_executable, "-m", self._module, "--help-all"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=20,
+                env=env,
+                **platform_compat.no_window_kwargs(),  # see detect_version
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        text = (proc.stdout or "").strip()
+        if not text:
+            return None
+        # "python -m dirsearch" names itself "__main__.py" in the usage line.
+        return re.sub(r"^Usage: \S+", "Usage: dirsearch", text, count=1)
 
     def detect_version(self) -> str | None:
         try:
