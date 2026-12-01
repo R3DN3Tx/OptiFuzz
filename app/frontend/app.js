@@ -1842,8 +1842,9 @@ function buildPathHierarchy(items, makeSynthetic, sort = null, extraKeys = []) {
     }
     // Siblings only (see the sorting helpers above): by the chosen column when there is one, empty
     // values last whichever the direction, ties and the default order by path.
-    // A node with no value of its own (an implied parent) takes the best one among its descendants
-    // (the highest when sorting descending, the lowest when ascending), so it sits with its family.
+    // A node with no value of its own (an implied parent such as a fuzzed folder with no answer of its own) is empty:
+    // it goes last like any other empty value. Real, reported: it used to borrow its smallest/largest descendant's
+    // value, so "cl/" (no size) sat at the top and its expanded 21KB children read as smaller than the 2KB below.
     // Sorting by Status/Size: "/x" (a 301 stub) and "/x/" share one position, but each is sorted by ITS OWN value.
     // The one that does not carry the children (see appendHierarchyRows: the "x/" spelling carries them) becomes a
     // row of its own among its siblings. Real, reported (BUG-035): the 301 stayed glued to its 200 twin, so it
@@ -1871,12 +1872,6 @@ function buildPathHierarchy(items, makeSynthetic, sort = null, extraKeys = []) {
             for (const item of node.items) {
                 value = itemSortValue(item, sort.column);
                 if (value !== null) break;
-            }
-        }
-        if (value === null) {
-            for (const child of childrenOf.get(node.key) || []) {
-                const childValue = nodeSortValue(child);
-                if (childValue !== null && (value === null || (sort.dir === -1 ? childValue > value : childValue < value))) value = childValue;
             }
         }
         sortValueMemo.set(node.key, value);

@@ -309,7 +309,7 @@ All of these are remembered for each target, even after restarting the app.
 
 - **Search path…** shows only the paths that contain the text.
 - **Filters** has two options: **Fuzzed**, to show only paths that were fuzzed, and **Status**, to show only the codes you list, separated by commas (`200,301`). A `*` stands for any digit: `2**` shows every 2xx.
-- **Sort by Status or Size**: click the **Status** or **Size** header (in Results and in the Tree, also in exported reports). The first click sorts descending (grey ▼), the second ascending (grey ▲), the third goes back to the original order. Parents are sorted among themselves and, inside each parent, its children among themselves, so a child never leaves its parent. Rows with no status or size always go last.
+- **Sort by Status or Size**: click the **Status** or **Size** header (in Results and in the Tree, also in exported reports). The first click sorts descending (grey ▼), the second ascending (grey ▲), the third goes back to the original order. Parents are sorted among themselves and, inside each parent, its children among themselves, so a child never leaves its parent. Rows with no status or size always go last, also a folder that is only there because of what was found inside it.
 - **Hide rules** keep the rows you do not want to see out of the list. Nothing is deleted: remove a rule and those rows come back.
 - **View** has **Expand all** and **Collapse all**: they open or close every folder of the list at once (the Tree has the same menu).
 
@@ -366,7 +366,7 @@ dirsearch has its own recursion flags (`-r`, `-R` and others). You can write the
 
 ## 10. Exporting
 
-Exports let you hand your findings to someone else, or keep a snapshot, without needing OptiFuzz. The HTML reports are fully interactive: the search, the filters, the hide rules and the folding of directories all keep working inside the file, so whoever opens it can explore it the way you do. They need no internet and no backend.
+Exports let you hand your findings to someone else, or keep a snapshot, without needing OptiFuzz. The HTML reports are fully interactive: the search, the filters, the hide rules, the folding of directories and **View** (Expand all / Collapse all) all keep working inside the file, so whoever opens it can explore it the way you do. They need no internet and no backend.
 
 ### Saving an export
 

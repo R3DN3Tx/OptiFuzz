@@ -514,6 +514,13 @@ _TEMPLATE = r"""<!doctype html>
           <div class="hide-rules-chips" id="results-hide-chips"></div>
         </div>
       </div>
+      <div class="filters-dropdown">
+        <button type="button" class="filter-chip view-toggle-btn" id="results-view-btn">View ▾</button>
+        <div class="filters-popup view-popup" id="results-view-popup" hidden>
+          <button type="button" class="filter-chip" id="results-expand-all">Expand all</button>
+          <button type="button" class="filter-chip" id="results-collapse-all">Collapse all</button>
+        </div>
+      </div>
     </div>
     <table class="results-table exp-table exp-results">
       <thead><tr><th class="sortable" data-sort="status">Status<span class="sort-arrow"></span></th><th class="sortable" data-sort="size">Size<span class="sort-arrow"></span></th><th>Path</th><th>Redirect</th></tr></thead>
@@ -528,6 +535,13 @@ _TEMPLATE = r"""<!doctype html>
         <div class="filters-popup" id="tree-filters-popup" hidden>
           <button type="button" class="filter-chip icon-text-btn" id="tree-interesting-only"><span class="btn-icon"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="8 2.3 9.6 5.9 13.5 6.4 10.6 9.1 11.3 13 8 11.1 4.7 13 5.4 9.1 2.5 6.4 6.4 5.9 8 2.3"/></svg></span>Interesting</button>
           <button type="button" class="filter-chip" id="tree-fuzzed-only">Fuzzed</button>
+        </div>
+      </div>
+      <div class="filters-dropdown">
+        <button type="button" class="filter-chip view-toggle-btn" id="tree-view-btn">View ▾</button>
+        <div class="filters-popup view-popup" id="tree-view-popup" hidden>
+          <button type="button" class="filter-chip" id="tree-expand-all">Expand all</button>
+          <button type="button" class="filter-chip" id="tree-collapse-all">Collapse all</button>
         </div>
       </div>
     </div>
@@ -760,8 +774,13 @@ Array.prototype.forEach.call(document.querySelectorAll(".filters-dropdown"), fun
     var popup = dropdown.querySelector(".filters-popup");
     btn.addEventListener("click", function (e) {
         e.stopPropagation();
-        popup.hidden = !popup.hidden;
+        var opening = popup.hidden;
+        Array.prototype.forEach.call(document.querySelectorAll(".filters-popup"), function (p) { p.hidden = true; });
+        popup.hidden = !opening;
     });
+    if (popup.classList.contains("view-popup")) {
+        popup.addEventListener("click", function (e) { if (e.target.closest("button")) popup.hidden = true; });
+    }
 });
 document.addEventListener("click", function (e) {
     if (e.target.closest(".filters-dropdown")) return;
@@ -930,8 +949,7 @@ function isRedirectItem(item) {
     return !!item.redirect || [301, 302, 303, 307, 308].indexOf(status) !== -1;
 }
 // A position can hold "/x" (a redirect stub) and "/x/": the answer that is not a redirect speaks for it.
-// A node with no value of its own (an implied parent) takes the best one among its descendants (the
-// highest when sorting descending, the lowest when ascending), so it sits with its family.
+// A node with no value of its own (an implied parent) is empty and goes last, as in the live app.
 function nodeSortValue(node, sort) {
     var ordered = node.items.filter(function (it) { return !isRedirectItem(it); })
         .concat(node.items.filter(isRedirectItem));
@@ -939,12 +957,18 @@ function nodeSortValue(node, sort) {
         var value = itemSortValue(ordered[i], sort.column);
         if (value !== null) return value;
     }
-    var best = null;
-    node.children.forEach(function (child) {
-        var childValue = nodeSortValue(child, sort);
-        if (childValue !== null && (best === null || (sort.dir === -1 ? childValue > best : childValue < best))) best = childValue;
-    });
-    return best;
+    return null;
+}
+// The path a row is known by, for ties and the default order: the live app's pickPrimaryItem (the answer that is
+// not a redirect, preferring the "x/" spelling), or the key for an implied folder.
+function nodeSortPath(node) {
+    var real = node.items.filter(function (it) { return !isRedirectItem(it); });
+    var pool = real.length ? real : node.items;
+    if (!pool.length) return node.key;
+    for (var i = 0; i < pool.length; i++) {
+        if (pool[i].path === "/" || pool[i].path.charAt(pool[i].path.length - 1) === "/") return pool[i].path;
+    }
+    return pool[0].path;
 }
 function compareSiblings(a, b, sort) {
     if (sort) {
@@ -955,7 +979,7 @@ function compareSiblings(a, b, sort) {
             return (va - vb) * sort.dir;
         }
     }
-    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    return nodeSortPath(a).localeCompare(nodeSortPath(b));
 }
 function wireSortHeaders(table, getSort, setSort) {
     var ths = table.querySelectorAll("th.sortable");
@@ -1256,7 +1280,9 @@ function appendTreeRows(tbody, node, depth, parentKey, prefix, isLast, forceVisi
         if (detailRow) tbody.appendChild(detailRow);
         if (!forceVisible) row.classList.add("hidden"); // never true for TREE's own default -- see renderTree()
 
-        return { row: row, detailRow: detailRow, expandBtn: expandBtn, childHandles: [] };
+        var handle = { row: row, detailRow: detailRow, expandBtn: expandBtn, childHandles: [] };
+        treeAllHandles.push({ handle: handle, depth: depth });
+        return handle;
     });
 
     var lastHandle = handles[handles.length - 1];
@@ -1302,8 +1328,10 @@ function passesTreeFilters(item) {
     if (treeFuzzedBtn.classList.contains("active") && !(item.fuzz_history && item.fuzz_history.length)) return false;
     return true;
 }
+var treeAllHandles = []; // every Tree row handle with its depth, for View > Expand all / Collapse all
 function renderTree() {
     treeBody.innerHTML = "";
+    treeAllHandles = [];
     if (!DATA.tree.length) {
         treeBody.appendChild(h("tr", {}, [h("td", { colspan: "4", class: "empty", text: "No paths in the tree." })]));
         return;
@@ -1325,6 +1353,21 @@ wireSortHeaders(document.querySelector(".exp-results"), function () { return res
 treeSearchInput.addEventListener("input", renderTree);
 [treeInterestingBtn, treeFuzzedBtn].forEach(function (btn) {
     btn.addEventListener("click", function () { btn.classList.toggle("active"); renderTree(); });
+});
+// "View ▾": Expand all opens every folder; Collapse all closes every folder except the root "/" (as in the app).
+document.getElementById("tree-expand-all").addEventListener("click", function () {
+    treeAllHandles.forEach(function (entry) {
+        entry.handle.row.classList.remove("hidden");
+        if (entry.handle.expandBtn) entry.handle.expandBtn.textContent = "▾";
+    });
+});
+document.getElementById("tree-collapse-all").addEventListener("click", function () {
+    treeAllHandles.forEach(function (entry) {
+        var handle = entry.handle;
+        handle.row.classList.toggle("hidden", entry.depth > 1);
+        if (entry.depth > 1 && handle.detailRow) handle.detailRow.classList.add("hidden");
+        if (handle.expandBtn) handle.expandBtn.textContent = entry.depth === 0 ? "▾" : "▸";
+    });
 });
 renderTree();
 
@@ -1644,6 +1687,7 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
 }
 
 var resultNodesByKey = {};
+var resultsRootEntry = null; // the "/" node when it has a row of its own (a result right at the base URL)
 function renderResults() {
     resultsBody.innerHTML = "";
     resultNodesByKey = {};
@@ -1679,6 +1723,7 @@ function renderResults() {
     } else {
         appendChildrenPaged(resultsBody, hierarchy.children, 0, 0, null, "", searching, searching, rootTopHandles);
     }
+    resultsRootEntry = hierarchy.items.length ? resultNodesByKey["/"] : null;
     resultNodesByKey["/"] = { handles: [], lastHandle: { row: null, expandBtn: null, childHandles: rootTopHandles }, ensureBuilt: function () {} };
     if (resultsTruncated) {
         resultsBody.appendChild(h("tr", {}, [h("td", {
@@ -1822,6 +1867,44 @@ function collapseSubtree(handles) {
         collapseSubtree(handle.childHandles);
     });
 }
+// "View ▾": Expand all draws and opens every folder; Collapse all leaves only the top level (the root "/" stays open).
+document.getElementById("results-expand-all").addEventListener("click", function () {
+    var done = {};
+    for (var grew = true; grew;) {  // children are drawn on demand: keep going until no new node appears
+        grew = false;
+        Object.keys(resultNodesByKey).forEach(function (key) {
+            if (done[key]) return;
+            done[key] = true;
+            grew = true;
+            resultNodesByKey[key].ensureBuilt();
+        });
+    }
+    if (resultsRootEntry) resultsRootEntry.ensureBuilt();
+    Object.keys(resultNodesByKey).concat(resultsRootEntry ? ["\u0000root"] : []).forEach(function (key) {
+        var entry = key === "\u0000root" ? resultsRootEntry : resultNodesByKey[key];
+        entry.handles.forEach(function (handle) { handle.row.classList.remove("hidden"); });
+        if (entry.lastHandle.expandBtn) entry.lastHandle.expandBtn.textContent = "▾";
+        entry.lastHandle.childHandles.forEach(function (child) { if (child.row) child.row.classList.remove("hidden"); });
+    });
+});
+document.getElementById("results-collapse-all").addEventListener("click", function () {
+    var top = resultNodesByKey["/"] ? resultNodesByKey["/"].lastHandle.childHandles : [];
+    top.forEach(function (handle) {
+        handle.row.classList.remove("hidden");
+        if (handle.detailRow) handle.detailRow.classList.add("hidden");
+        if (handle.expandBtn) handle.expandBtn.textContent = "▸";
+        collapseSubtree(handle.childHandles);
+    });
+    if (resultsRootEntry && resultsRootEntry.lastHandle.expandBtn) {
+        resultsRootEntry.ensureBuilt();
+        resultsRootEntry.lastHandle.expandBtn.textContent = "▾";
+        resultsRootEntry.lastHandle.childHandles.forEach(function (child) {
+            child.row.classList.remove("hidden");
+            if (child.expandBtn) child.expandBtn.textContent = "▸";
+            collapseSubtree(child.childHandles);
+        });
+    }
+});
 // ---- Click a Results count (in the JOBS main table, or any Fuzzed-history
 // panel's own Results cell in TREE/Results) -- same explicit request as
 // the live app's own goToResultsAndReveal/revealResultsPath: switch to
@@ -2149,6 +2232,13 @@ _PROJECT_TEMPLATE = r"""
           <div class="hide-rules-chips" id="results-hide-chips"></div>
         </div>
       </div>
+      <div class="filters-dropdown">
+        <button type="button" class="filter-chip view-toggle-btn" id="results-view-btn">View ▾</button>
+        <div class="filters-popup view-popup" id="results-view-popup" hidden>
+          <button type="button" class="filter-chip" id="results-expand-all">Expand all</button>
+          <button type="button" class="filter-chip" id="results-collapse-all">Collapse all</button>
+        </div>
+      </div>
     </div>
     <table class="results-table exp-table exp-results">
       <thead><tr><th class="sortable" data-sort="status">Status<span class="sort-arrow"></span></th><th class="sortable" data-sort="size">Size<span class="sort-arrow"></span></th><th>Path</th><th>Redirect</th></tr></thead>
@@ -2163,6 +2253,13 @@ _PROJECT_TEMPLATE = r"""
         <div class="filters-popup" id="tree-filters-popup" hidden>
           <button type="button" class="filter-chip icon-text-btn" id="tree-interesting-only"><span class="btn-icon"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="8 2.3 9.6 5.9 13.5 6.4 10.6 9.1 11.3 13 8 11.1 4.7 13 5.4 9.1 2.5 6.4 6.4 5.9 8 2.3"/></svg></span>Interesting</button>
           <button type="button" class="filter-chip" id="tree-fuzzed-only">Fuzzed</button>
+        </div>
+      </div>
+      <div class="filters-dropdown">
+        <button type="button" class="filter-chip view-toggle-btn" id="tree-view-btn">View ▾</button>
+        <div class="filters-popup view-popup" id="tree-view-popup" hidden>
+          <button type="button" class="filter-chip" id="tree-expand-all">Expand all</button>
+          <button type="button" class="filter-chip" id="tree-collapse-all">Collapse all</button>
         </div>
       </div>
     </div>
@@ -2415,8 +2512,13 @@ Array.prototype.forEach.call(document.querySelectorAll(".filters-dropdown"), fun
     var popup = dropdown.querySelector(".filters-popup");
     btn.addEventListener("click", function (e) {
         e.stopPropagation();
-        popup.hidden = !popup.hidden;
+        var opening = popup.hidden;
+        Array.prototype.forEach.call(document.querySelectorAll(".filters-popup"), function (p) { p.hidden = true; });
+        popup.hidden = !opening;
     });
+    if (popup.classList.contains("view-popup")) {
+        popup.addEventListener("click", function (e) { if (e.target.closest("button")) popup.hidden = true; });
+    }
 });
 document.addEventListener("click", function (e) {
     if (e.target.closest(".filters-dropdown")) return;
@@ -2585,8 +2687,7 @@ function isRedirectItem(item) {
     return !!item.redirect || [301, 302, 303, 307, 308].indexOf(status) !== -1;
 }
 // A position can hold "/x" (a redirect stub) and "/x/": the answer that is not a redirect speaks for it.
-// A node with no value of its own (an implied parent) takes the best one among its descendants (the
-// highest when sorting descending, the lowest when ascending), so it sits with its family.
+// A node with no value of its own (an implied parent) is empty and goes last, as in the live app.
 function nodeSortValue(node, sort) {
     var ordered = node.items.filter(function (it) { return !isRedirectItem(it); })
         .concat(node.items.filter(isRedirectItem));
@@ -2594,12 +2695,18 @@ function nodeSortValue(node, sort) {
         var value = itemSortValue(ordered[i], sort.column);
         if (value !== null) return value;
     }
-    var best = null;
-    node.children.forEach(function (child) {
-        var childValue = nodeSortValue(child, sort);
-        if (childValue !== null && (best === null || (sort.dir === -1 ? childValue > best : childValue < best))) best = childValue;
-    });
-    return best;
+    return null;
+}
+// The path a row is known by, for ties and the default order: the live app's pickPrimaryItem (the answer that is
+// not a redirect, preferring the "x/" spelling), or the key for an implied folder.
+function nodeSortPath(node) {
+    var real = node.items.filter(function (it) { return !isRedirectItem(it); });
+    var pool = real.length ? real : node.items;
+    if (!pool.length) return node.key;
+    for (var i = 0; i < pool.length; i++) {
+        if (pool[i].path === "/" || pool[i].path.charAt(pool[i].path.length - 1) === "/") return pool[i].path;
+    }
+    return pool[0].path;
 }
 function compareSiblings(a, b, sort) {
     if (sort) {
@@ -2610,7 +2717,7 @@ function compareSiblings(a, b, sort) {
             return (va - vb) * sort.dir;
         }
     }
-    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    return nodeSortPath(a).localeCompare(nodeSortPath(b));
 }
 function wireSortHeaders(table, getSort, setSort) {
     var ths = table.querySelectorAll("th.sortable");
@@ -2911,7 +3018,9 @@ function appendTreeRows(tbody, node, depth, parentKey, prefix, isLast, forceVisi
         if (detailRow) tbody.appendChild(detailRow);
         if (!forceVisible) row.classList.add("hidden"); // never true for TREE's own default -- see renderTree()
 
-        return { row: row, detailRow: detailRow, expandBtn: expandBtn, childHandles: [] };
+        var handle = { row: row, detailRow: detailRow, expandBtn: expandBtn, childHandles: [] };
+        treeAllHandles.push({ handle: handle, depth: depth });
+        return handle;
     });
 
     var lastHandle = handles[handles.length - 1];
@@ -2957,8 +3066,10 @@ function passesTreeFilters(item) {
     if (treeFuzzedBtn.classList.contains("active") && !(item.fuzz_history && item.fuzz_history.length)) return false;
     return true;
 }
+var treeAllHandles = []; // every Tree row handle with its depth, for View > Expand all / Collapse all
 function renderTree() {
     treeBody.innerHTML = "";
+    treeAllHandles = [];
     if (!DATA.tree.length) {
         treeBody.appendChild(h("tr", {}, [h("td", { colspan: "4", class: "empty", text: "No paths in the tree." })]));
         return;
@@ -2980,6 +3091,21 @@ wireSortHeaders(document.querySelector(".exp-results"), function () { return res
 treeSearchInput.addEventListener("input", renderTree);
 [treeInterestingBtn, treeFuzzedBtn].forEach(function (btn) {
     btn.addEventListener("click", function () { btn.classList.toggle("active"); renderTree(); });
+});
+// "View ▾": Expand all opens every folder; Collapse all closes every folder except the root "/" (as in the app).
+document.getElementById("tree-expand-all").addEventListener("click", function () {
+    treeAllHandles.forEach(function (entry) {
+        entry.handle.row.classList.remove("hidden");
+        if (entry.handle.expandBtn) entry.handle.expandBtn.textContent = "▾";
+    });
+});
+document.getElementById("tree-collapse-all").addEventListener("click", function () {
+    treeAllHandles.forEach(function (entry) {
+        var handle = entry.handle;
+        handle.row.classList.toggle("hidden", entry.depth > 1);
+        if (entry.depth > 1 && handle.detailRow) handle.detailRow.classList.add("hidden");
+        if (handle.expandBtn) handle.expandBtn.textContent = entry.depth === 0 ? "▾" : "▸";
+    });
 });
 
 // ---- Results: same hierarchy/connector rendering as Tree, but its own 4
@@ -3295,6 +3421,7 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
 }
 
 var resultNodesByKey = {};
+var resultsRootEntry = null; // the "/" node when it has a row of its own (a result right at the base URL)
 function renderResults() {
     resultsBody.innerHTML = "";
     resultNodesByKey = {};
@@ -3330,6 +3457,7 @@ function renderResults() {
     } else {
         appendChildrenPaged(resultsBody, hierarchy.children, 0, 0, null, "", searching, searching, rootTopHandles);
     }
+    resultsRootEntry = hierarchy.items.length ? resultNodesByKey["/"] : null;
     resultNodesByKey["/"] = { handles: [], lastHandle: { row: null, expandBtn: null, childHandles: rootTopHandles }, ensureBuilt: function () {} };
     if (resultsTruncated) {
         resultsBody.appendChild(h("tr", {}, [h("td", {
@@ -3459,6 +3587,44 @@ function collapseSubtree(handles) {
         collapseSubtree(handle.childHandles);
     });
 }
+// "View ▾": Expand all draws and opens every folder; Collapse all leaves only the top level (the root "/" stays open).
+document.getElementById("results-expand-all").addEventListener("click", function () {
+    var done = {};
+    for (var grew = true; grew;) {  // children are drawn on demand: keep going until no new node appears
+        grew = false;
+        Object.keys(resultNodesByKey).forEach(function (key) {
+            if (done[key]) return;
+            done[key] = true;
+            grew = true;
+            resultNodesByKey[key].ensureBuilt();
+        });
+    }
+    if (resultsRootEntry) resultsRootEntry.ensureBuilt();
+    Object.keys(resultNodesByKey).concat(resultsRootEntry ? ["\u0000root"] : []).forEach(function (key) {
+        var entry = key === "\u0000root" ? resultsRootEntry : resultNodesByKey[key];
+        entry.handles.forEach(function (handle) { handle.row.classList.remove("hidden"); });
+        if (entry.lastHandle.expandBtn) entry.lastHandle.expandBtn.textContent = "▾";
+        entry.lastHandle.childHandles.forEach(function (child) { if (child.row) child.row.classList.remove("hidden"); });
+    });
+});
+document.getElementById("results-collapse-all").addEventListener("click", function () {
+    var top = resultNodesByKey["/"] ? resultNodesByKey["/"].lastHandle.childHandles : [];
+    top.forEach(function (handle) {
+        handle.row.classList.remove("hidden");
+        if (handle.detailRow) handle.detailRow.classList.add("hidden");
+        if (handle.expandBtn) handle.expandBtn.textContent = "▸";
+        collapseSubtree(handle.childHandles);
+    });
+    if (resultsRootEntry && resultsRootEntry.lastHandle.expandBtn) {
+        resultsRootEntry.ensureBuilt();
+        resultsRootEntry.lastHandle.expandBtn.textContent = "▾";
+        resultsRootEntry.lastHandle.childHandles.forEach(function (child) {
+            child.row.classList.remove("hidden");
+            if (child.expandBtn) child.expandBtn.textContent = "▸";
+            collapseSubtree(child.childHandles);
+        });
+    }
+});
 // ---- Click a Results count (in the JOBS main table, or any Fuzzed-history
 // panel's own Results cell in TREE/Results) -- same explicit request as
 // the live app's own goToResultsAndReveal/revealResultsPath: switch to
