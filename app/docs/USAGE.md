@@ -321,16 +321,19 @@ All of these are remembered per target, also after restarting the app.
 
 Hide rules keep rows you do not want to see out of the list. Nothing is deleted: remove the rule and the rows come back.
 
-A rule has up to four fields: **Status**, **Size**, **Parent path** and **Depth**. Fill the ones you need and click **+ Hide**. Empty fields match anything; a result is hidden when it matches every field you filled in:
+Fill the fields you need and click **+ Hide**. A result is hidden when it matches every field you filled in; an empty field matches anything.
 
-- **Status** `404` only: hides every 404, whatever its size or where it is.
-- **Status** `404` and **Size** `3KB`: hides the 404 responses of exactly 3KB, wherever they are.
-- **Parent path** `/static/` only: hides everything under `/static/`, whatever its status or size.
-- **Status** `403`, **Size** `3KB` and **Parent path** `/admin/`: hides only the 403 responses of 3KB under `/admin/`.
+- **Status**: the status code, for example `404`. A `*` is any one character: `4**` is every 4xx.
+- **Size**: the size as shown in the list, for example `3KB`. A `*` is any one character: `1*KB` is every size from 10KB to 19KB.
+- **Parent path**: limits the rule to what is under this path, for example `/static/`. Left empty, the rule applies to the whole list, at any depth.
+- **Depth**: how many levels below **Parent path** the rule reaches: `1` (default) is only its direct children, `0` is everything under it. It is ignored when Parent path is empty.
 
-In **Status** and **Size**, a `*` stands for any one character: `4**` hides every 4xx, `1*KB` hides every size from 10KB to 19KB.
+Examples:
 
-**Depth** is how many levels below **Parent path** the rule reaches: `1` (default) is only its direct children, `0` is everything under it. Without a Parent path it is ignored.
+- Status `404`: hides every 404 in the list, at any depth.
+- Status `404`, Size `3KB`: hides the 404s of exactly 3KB, anywhere.
+- Parent path `/static/`: hides the direct children of `/static/`; with Depth `0`, everything under it.
+- Status `403`, Size `3KB`, Parent path `/admin/`: hides the 403s of 3KB directly under `/admin/`.
 
 The **Hide rules** button shows how many rules are active. Remove one with the ✕ on its chip; click the rule itself to put its values back in the fields, edit them and click **+ Hide** again.
 
