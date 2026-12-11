@@ -257,8 +257,7 @@ It always opens the **copy in the [Outputs mirror](#outputs-mirror)**, never the
 
 A `429` (too many requests) or `503` means the target wants you to slow down, and a firewall may start answering `403` to everything once it notices the fuzzing. The job pauses on the first response with any code listed in **Auto-pause on status codes**; hover its `⚠ auto` tag to see which code it was.
 
-- dirsearch normally ends the whole scan at the first `429`; OptiFuzz turns that off so the job pauses instead.
-- Responses that dirsearch hides from its output (such as a `403` page filtered by its wildcard detection) also trigger it, because OptiFuzz reads dirsearch's request log.
+- Every response counts, also those that never appear in Results (such as a `403` page filtered out as a wildcard).
 - Nothing resumes by itself: check whether the target is down or blocking you, then resume.
 
 ### Choosing what Resume does
@@ -274,7 +273,7 @@ The choice is remembered for the job. Either way, the job keeps pausing on every
 
 When dirsearch quits before the end of the wordlist, the job is not marked COMPLETED: it is PAUSED where it really stopped, tagged `⚠ stopped early`. The information button next to the tag says why; then resume. Typical reasons:
 
-- Too many request errors in a row (dirsearch gives up after 75). The message adds how many requests failed and the most common error, for example `7x ReadTimeout`.
+- Too many request errors in a row. The message adds how many requests failed and the most common error, for example `7x ReadTimeout`.
 - dirsearch's own time limit for the target.
 - Any other error that aborted the run, such as a connection reset while reading a response.
 - The job ended well short of its total without saying why.
