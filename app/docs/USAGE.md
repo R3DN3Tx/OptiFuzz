@@ -68,9 +68,9 @@ OptiFuzz has three levels. Everything a target produces (jobs, results, tree, no
 
 ### Moving around
 
-The line at the top of every page shows where you are, for example `Projects / Demo Project / api.example.com / RESULTS`. Its parts are the project list (`Projects`), the project (`Demo Project`), the target (`api.example.com`) and the tab you are on (`RESULTS`). `Projects` and the project name are links: click `Projects` to go back to the list of projects, or the project name to go back to that project's targets page. The target name and the tab are only labels that tell you where you are; to change tab, use the tabs of the workspace.
+The line at the top of every page shows where you are, for example `Projects / Demo Project / api.example.com / RESULTS`. Click `Projects` to go back to the project list, or the project name to go back to its targets page. The target name and the tab are only labels; change tab with the workspace tabs.
 
-Each page remembers its scroll position, so you can switch between JOBS, RESULTS and TREE and find each one where you left it.
+Each tab remembers its scroll position, so switching between JOBS, RESULTS and TREE takes you back to where you were.
 
 ---
 
@@ -95,17 +95,22 @@ Each page remembers its scroll position, so you can switch between JOBS, RESULTS
 
 ### Projects
 
-Type a name and click **+ New Project** to create one. Click a project card to open it, and use the search box above the cards to filter them by name.
+Type a name and click **+ New Project**. Click a card to open the project; the search box above the cards filters them by name.
 
-To rename or delete a project, click the three dots (⋯) in the top-right corner of its card and choose **Rename** or **Delete**. After choosing Rename, type the new name where the old one was and press Enter. Deleting removes the project together with its targets, jobs and results.
+The three dots (⋯) at the top right of a card open its menu:
+
+- **Rename**: type the new name in place and press Enter.
+- **Move**: see [Folders](#folders).
+- **Delete**: removes the project with all its targets, jobs and results.
+
+A small orange dot on a card means something is fuzzing inside it right now. Hover it to see each running job with its target, path and progress, updated live.
 
 #### Folders
 
-Click **+ New folder** (next to **+ New Project**) to group projects. A folder is the yellow card with a folder icon; click it to open it, and the top bar shows where you are (**Projects / Clients / example_client**, each part a link). Inside a folder the page is the same as Projects, but it only lists what the folder holds, and anything you create there goes into it. Folders can hold other folders. Folder and project names are checked separately; two folders in the same place cannot share a name.
+Click **+ New folder** (next to **+ New Project**) to group projects. Folders are the yellow cards with a folder icon. Inside one, the page works like Projects but lists only what the folder holds, and anything you create there goes into it. Folders can hold other folders, and the top bar shows the way back (**Projects / Clients / example_client**, each part a link).
 
-The three-dot menu of a folder has the same **Rename** and **Delete** as a project, and **Move** is in both menus. **Move** opens a tree of your folders (projects are listed greyed out for context): pick the destination, or **Projects (top level)**, and click **Move**. A folder cannot be moved into itself or into one of its own subfolders, and only an empty folder can be deleted. Moving changes only where something is shown: no project data is touched.
-
-A small orange dot on a card means something is fuzzing inside it right now. Hover the dot to see each running job with its target, path and progress. It updates live.
+- Folders have the same **Rename** and **Delete** as projects, but only an empty folder can be deleted. Two folders in the same place cannot share a name (folder and project names are checked separately).
+- **Move** (in the menu of folders and projects) opens a tree of your folders, with projects greyed out for context. Pick the destination, or **Projects (top level)**, and click **Move**. A folder cannot go into itself or one of its subfolders. Moving only changes where something is shown; no project data is touched.
 
 ### Targets
 
@@ -113,9 +118,9 @@ Opening a project shows its targets page. To add a target, fill in:
 
 - **Target name**: a label of your choice, for example `api.example.com`. It is used in file names and reports.
 - **Base URL**: the scheme and host, for example `https://api.example.com/`.
-- **Port** (optional): leave it empty to use the default of the scheme, 443 for `https` and 80 for `http`. The port is added to the URL for you, and omitted when it is the default one.
+- **Port** (optional): empty means the scheme's default (443 for `https`, 80 for `http`). The port is added to the URL for you, unless it is the default.
 
-Then click **+ New Target**. Target cards work like project cards: click one to open its workspace, use the search box to filter by name or URL, use the three-dot menu to rename or delete it, and watch for the orange dot.
+Then click **+ New Target**. Target cards work like project cards (open, rename, delete, orange dot); the search box filters them by name or URL.
 
 The targets page also has two project-wide tools, described in [Exporting](#10-exporting): the **Outputs mirror** and **Export all targets**.
 
@@ -127,55 +132,52 @@ The targets page also has two project-wide tools, described in [Exporting](#10-e
 
 The **New Fuzz** form is at the top of the JOBS tab.
 
-You can also start a fuzz from a path you already found. In RESULTS and in TREE, each path has a fuzz icon <img src="images/icons/fuzz.svg" width="16" alt="fuzz icon">. Clicking it opens the same New Fuzz form directly below that row, with the path already filled in, so you can choose a wordlist and launch without leaving the tab. Click the icon again to close it.
+To fuzz inside a path you already found, click its fuzz icon <img src="images/icons/fuzz.svg" width="16" alt="fuzz icon"> in RESULTS or TREE: the same form opens under that row with the path filled in. Click the icon again to close it.
 
 ### Main fields
 
-- **Path**: where to fuzz. `/` fuzzes the whole site, `/api/` fuzzes inside `/api/`. A path typed without a trailing slash is saved with one, because dirsearch always fuzzes a directory. A query string is kept and sent with every request. Type it after the path: with `/search/?lang=en`, each word of the wordlist goes before the query, so dirsearch requests `/search/word?lang=en`.
-- **Wordlist**: the list of words to try. See the picker below.
-- **Extensions**: comma-separated, for example `php,html`. If you leave it empty, dirsearch still uses extensions: it falls back to its own default extensions (`php,asp,aspx,jsp,html,htm`), and the field says *Default extensions activated*. Hover it, or click inside it, to see the list in use. You can change that default in [Default extensions (Force extensions)](#default-extensions-force-extensions).
-- **Threads**: how many requests run in parallel (default 5, at most 500).
-- **Fuzz**: starts the job. If the target is already running as many jobs as it is allowed, the new one waits in the queue.
+- **Path**: where to fuzz. `/` fuzzes the whole site, `/api/` fuzzes inside `/api/`. A trailing slash is added if you leave it out, because dirsearch always fuzzes a directory. A query string is kept and sent with every request, after the word: `/search/?lang=en` requests `/search/word?lang=en`.
+- **Wordlist**: the list of words to try (see [the picker](#the-wordlist-picker)).
+- **Extensions**: comma-separated, for example `php,html`. Left empty, dirsearch uses its default list and the field says *Default extensions activated*; hover it or click inside it to see the list. See [Default extensions](#default-extensions-force-extensions).
+- **Threads**: requests in parallel (default 5, at most 500).
+- **Fuzz**: starts the job, or queues it if the target is already running as many jobs as it is allowed.
 
 ### Fuzzing inside a path
 
-If the path has no `FUZZ`, the wordlist is tried at the end of it, as usual. To put it somewhere else, type the word `FUZZ` in the **Path** where the wordlist should go. `FUZZ` turns into a blue tag, and each word of the wordlist replaces it:
+By default the wordlist goes at the end of the path. To put it somewhere else, type `FUZZ` where each word should go. It turns into a blue tag:
 
 - `/api/FUZZ/users` requests `/api/admin/users`, `/api/backup/users`, and so on.
 - `/api/v1-FUZZ` requests `/api/v1-admin`, `/api/v1-backup`, and so on.
-- `/search/?q=FUZZ` requests `/search/?q=admin`, `/search/?q=backup`, and so on. `FUZZ` can be the value of a parameter or its name (`/search/?FUZZ=1`). In a query the words are sent exactly as they are in the wordlist, and Results shows each found path with its query.
+- `/search/?q=FUZZ` requests `/search/?q=admin`, and so on. `FUZZ` can also be a parameter name (`/search/?FUZZ=1`). In a query the words are sent exactly as they are in the wordlist.
 
-Backspace or Delete next to the tag removes the whole tag. Use `FUZZ` once, and not after a `#`. You can change the word in [Fuzz word](#fuzz-word) if your target already uses `FUZZ` in its paths.
+Notes:
 
-**Force extensions (-f)** is switched off and greyed out while the path has `FUZZ`, because it adds the extension at the end of each word and the path goes on after it. When you remove `FUZZ`, the option goes back to what it was. Extensions that your wordlist adds itself with `%EXT%` still work.
-
-In the job list the path of such a job shows the tag, and it is not a link, since it is a pattern and not a page. Clicking its Results count takes you to the folder where `FUZZ` sits.
-
-The **Fuzzed** tag of such a job goes on the folder where `FUZZ` sits (`/api/` for `/api/FUZZ/crash`, `/search/` for `/search/?q=FUZZ`), in Results and in Tree. Open it to see the jobs fuzzed there. When one of them uses `FUZZ`, the table gets a **Path** column with its pattern. A fixed query after the pattern (`/download/FUZZ?mode=raw`) shows in **Headers** as `query*`, like for any job, and not in Path.
-
-In Results, each path found by a job with `FUZZ` in the query is shown with its query (`?q=admin`). A fixed query (one you typed without `FUZZ`) is not part of the path shown there: hover the path to see the full URL.
+- Use `FUZZ` once, and not after a `#`. Backspace or Delete next to the tag removes it whole. If your target already uses `FUZZ` in its paths, change the word in [Fuzz word](#fuzz-word).
+- **Force extensions (-f)** is turned off and greyed out while the path has `FUZZ`, since it would add the extension in the middle of the path. It comes back as it was when you remove `FUZZ`. Wordlist lines with `%EXT%` still get extensions.
+- In the job list the path shows the tag and is not a link (it is a pattern, not a page). Its Results count, and its **Fuzzed** tag, go to the folder where `FUZZ` sits: `/api/` for `/api/FUZZ/users`, `/search/` for `/search/?q=FUZZ`. There the details table gets a **Path** column with the pattern.
+- In Results, paths found with `FUZZ` in the query show that query (`?q=admin`). A fixed query you typed is not shown in the path (hover it to see the full URL) and appears in the job details as `query*`.
 
 ### The wordlist picker
 
-Click it to open a dropdown with the files of your [wordlists folder](#wordlists-folder). Subfolders appear as groups you can expand and collapse. Typing in the search box lists the matching files from every folder.
+Click it to open the files of your [wordlists folder](#wordlists-folder), with subfolders as groups you can expand and collapse. The search box finds files in every folder.
 
-The star next to a file, <img src="images/icons/star.svg" width="16" alt="star icon">, makes it the default wordlist for every new target, in any project (only one list can be the default at a time). When you open the form, the list selected is the first that applies of: the last one chosen for this target, the starred default, the last list you picked in any project, and the example list.
+The star <img src="images/icons/star.svg" width="16" alt="star icon"> next to a file makes it the default wordlist for new targets in every project (one at a time). When the form opens, it selects the first of: the last list used on this target, the starred default, the last list you picked anywhere, and the example list.
 
 ### Advanced options
 
 Click **Advanced options** under the form to see them.
 
-- **Force extensions (-f)**: for every word, also tries `word/` and `word.<extension>` for each extension. Without it, extensions are only added to wordlist lines that contain `%EXT%`. On by default.
-- **Authenticated**: adds `__AUTH` to the name of the job's output file so authenticated runs are easy to tell apart. It does not change any request. Off by default.
-- **Auto-pause on status codes**: the status codes that make the job pause. You can list any codes you want, separated by commas (default `429,503`). Leave it empty to turn auto-pause off. See [Auto-pause and early stops](#6-auto-pause-and-early-stops).
-- **Concurrent fuzzes**: how many jobs of this target run at the same time (default 2, at most 10). It applies immediately and only to this target.
-- **Extra headers (-H)**: one header per row, written as `Name: value`. The value can contain colons, as in `Authorization: Bearer abc:def`. **+ Add header** adds a row and **×** removes it.
-- **Custom options**: any other dirsearch flag, written exactly as on the dirsearch command line, for example `--max-rate 50 --timeout 10 --proxy 127.0.0.1:8080`. It is added after everything else. The small **View options** link next to the label lists every option of the dirsearch version OptiFuzz runs (its own `--help-all`), with a filter box on top. This includes dirsearch's recursion flags, which OptiFuzz does not officially support: read [Fuzzing deeper](#9-fuzzing-deeper) before using them.
-- **Default headers**: dirsearch adds `User-Agent`, `Accept`, `Accept-Encoding`, `Keep-Alive` and `Cache-Control` to every request, and `-H` can only override them. Untick a header to stop sending it (for example `Keep-Alive`, which servers answering over HTTP/2 reject). The title shows how many are turned off.
+- **Force extensions (-f)** (on by default): every word is also tried as `word/` and `word.<extension>` for each extension. When off, extensions are only added to wordlist lines with `%EXT%`.
+- **Authenticated** (off by default): adds `__AUTH` to the job's output file name, to tell authenticated runs apart. It does not change any request.
+- **Auto-pause on status codes**: comma-separated codes that pause the job (default `429,503`); empty turns auto-pause off. See [Auto-pause](#6-auto-pause-and-early-stops).
+- **Concurrent fuzzes**: how many jobs of this target run at once (default 2, at most 10). Applies immediately, to this target only.
+- **Extra headers (-H)**: one `Name: value` per row; the value may contain colons (`Authorization: Bearer abc:def`). **+ Add header** adds a row, **×** removes it. A row that is not a valid `Name: value` turns red and the fuzz does not start until you fix or remove it.
+- **Custom options**: any other dirsearch flag, as on its command line, for example `--max-rate 50 --timeout 10 --proxy 127.0.0.1:8080`. It goes after everything else. **View options**, next to the label, lists every option of the dirsearch OptiFuzz runs (its `--help-all`) with a filter box. Recursion flags are not officially supported: see [Fuzzing deeper](#9-fuzzing-deeper).
+- **Default headers**: dirsearch always sends `User-Agent`, `Accept`, `Accept-Encoding`, `Keep-Alive` and `Cache-Control`, and `-H` can only override them. Untick one to stop sending it (for example `Keep-Alive`, which HTTP/2 servers reject). The title shows how many are off.
 
 ### What is remembered
 
-Everything on the form except the path is saved for each target as its default options, automatically, even if you never click Fuzz. New jobs and the forms opened from Results and Tree start from them. Each job also keeps the exact options it ran with, whatever you change later.
+Everything on the form except the path is saved automatically as the target's default options, even if you never click Fuzz, and new forms (also those opened from Results and Tree) start from them. Each job keeps the exact options it ran with.
 
 ---
 
@@ -185,46 +187,46 @@ Everything on the form except the path is saved for each target as its default o
 
 Each job is a row of the **Running / Jobs** table:
 
-- **Status**: the current state (see below), sometimes followed by a tag such as `⚠ auto` or `⚠ stopped early`.
-- **Information icon** <img src="images/icons/info.svg" width="16" alt="info icon">: shows [the details the job was started with](#details-a-job-was-started-with).
+- **Status**: the [state](#job-states), sometimes with a tag such as `⚠ auto` or `⚠ stopped early`.
+- **Information icon** <img src="images/icons/info.svg" width="16" alt="info icon">: [the details the job was started with](#details-a-job-was-started-with).
 - **Buttons**: Resume, Pause and Stop, depending on the state.
-- **Path**: the path that was fuzzed. Click it to open it in your browser.
+- **Path**: the fuzzed path. Click it to open it in your browser.
 - **Progress**: percentage and `(done/total)` requests, updated live.
-- **Results**: how many findings the job has. Click the number to go straight to the Results of that fuzzed path. Identical findings are counted once.
-- **Rate**: requests per second while running, and the average once the job has stopped.
-- **Errors**: failed requests, counted over the whole job. Pausing and resuming does not reset it.
-- **Elapsed**: the time the job has really spent running, added up over every run. Time spent paused, auto-paused or failed (waiting for a Resume) never counts, also after closing and reopening the app.
-- **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: deletes a finished job with its results and output file. It does not remove any path from the Tree; the **Fuzzed** tag of the paths that job fuzzed just stops listing it.
+- **Results**: findings of the job, identical ones counted once. Click the number to see them in Results.
+- **Rate**: requests per second while running; the average once stopped.
+- **Errors**: failed requests over the whole job (not reset by pause and resume).
+- **Elapsed**: time actually spent running, over every run. Time paused, auto-paused or failed never counts, even across app restarts.
+- **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: deletes the job (see [Delete](#pause-resume-stop-and-delete)).
 
 ### Job states
 
 | State | Meaning |
 |---|---|
-| QUEUED | Waiting for a free slot: its target is already running as many jobs as its **Concurrent fuzzes** limit allows (see [Queue and concurrency](#queue-and-concurrency)) |
+| QUEUED | Waiting for a free slot (see [Queue and concurrency](#queue-and-concurrency)) |
 | RUNNING | dirsearch is running |
-| PAUSED | Stopped at a checkpoint, ready to resume. Caused by you, by auto-pause, by dirsearch quitting early, or by closing the app |
+| PAUSED | Stopped at a checkpoint, ready to resume. Paused by you, by [auto-pause](#auto-pause-on-status-codes), by dirsearch [quitting early](#jobs-that-stop-early) or by closing the app |
 | COMPLETED | The whole wordlist was requested |
-| STOPPED | You stopped it. The findings so far are kept, but it cannot be resumed |
-| FAILED | It could not run or it crashed. The reason is one click away, on the information button next to the status. It can be resumed manually once the cause is fixed |
+| STOPPED | You stopped it. Its findings are kept, but it cannot be resumed |
+| FAILED | It could not run or it crashed (the information button next to the status says why, for example *Unreachable host*). It can be resumed once the cause is fixed |
 
 ### Pause, Resume, Stop and Delete
 
 - **Pause** stops the run and remembers the exact position.
-- **Resume** continues from that position, not from the start; only the few requests that were in flight are repeated. It works on paused and failed jobs. On a job that auto-paused it has an extra option, explained in [Choosing what Resume does](#choosing-what-resume-does).
+- **Resume** continues from that position on paused and failed jobs; only the few requests in flight are repeated. After an auto-pause it has an extra option: see [Choosing what Resume does](#choosing-what-resume-does).
 - **Stop** ends the job for good.
-- **Delete** (trash icon) removes a finished job together with its results and output file. It is disabled while the job is queued, running or paused.
+- **Delete** (trash icon; not available while the job is queued, running or paused) removes the job with its results and output files. The Tree keeps its paths; their **Fuzzed** tag just stops listing the job.
 
-Progress is saved about every 15 seconds. If the app closes or crashes, the jobs that were running come back as paused, with the `⚠ auto` tag, ready to resume. A target that cannot be reached when a job starts makes it fail with the reason *Unreachable host*.
+Progress is saved about every 15 seconds. If the app closes or crashes, running jobs come back paused with the `⚠ auto` tag, ready to resume.
 
 ### Details a job was started with
 
-Click the information icon <img src="images/icons/info.svg" width="16" alt="info icon"> on a job to see the settings it was launched with: the **wordlist**, **extensions**, **headers** (and `query*` when the path had a query string), **options** (threads, force extensions, `AUTH`, auto-pause codes, HTTP method, proxy, disabled default headers and custom options), the **date** it started and, at the far right, the **Raw** arrow, which opens the job's output file (see [The Raw column](#the-raw-column)).
+The information icon <img src="images/icons/info.svg" width="16" alt="info icon"> of a job shows what it was launched with: **wordlist**, **extensions** (dirsearch's default list marked `(default)` when it had none), **headers** (plus `query*` when the path had a query string), **options** (threads, force extensions, `AUTH`, auto-pause codes, HTTP method, proxy, disabled default headers, custom options), the start **date** and the [Raw](#the-raw-column) arrow.
 
-The same table appears when you click a **Fuzzed** tag in Results or Tree, with one row per job that fuzzed that path. There it also has a **Status** column (the state of each job) and a **Results** column (how many findings it has). When a job had no extensions of its own, the **extensions** column shows the default list dirsearch used, marked `(default)`.
+Clicking a **Fuzzed** tag in Results or Tree shows the same table, one row per job that fuzzed that path, with two more columns: **Status** and **Results**.
 
 ### Queue and concurrency
 
-A target runs at most as many jobs at once as its **Concurrent fuzzes** setting allows. The rest stay QUEUED and start as soon as a running job finishes, pauses or is stopped.
+A target runs at most as many jobs at once as its **Concurrent fuzzes** option allows. The rest wait as QUEUED and start when a running one finishes, pauses or is stopped.
 
 ### Output files
 
@@ -253,24 +255,24 @@ It always opens the **copy in the [Outputs mirror](#outputs-mirror)**, never the
 
 ### Auto-pause on status codes
 
-A target that starts answering `429` (too many requests) or `503` is asking you to slow down, and a firewall that notices the fuzzing may start answering `403` to everything. Put the codes you care about in **Auto-pause on status codes** and the job pauses on the first response with one of them. The `⚠ auto` tag shows which code did it when you hover it.
+A `429` (too many requests) or `503` means the target wants you to slow down, and a firewall may start answering `403` to everything once it notices the fuzzing. The job pauses on the first response with any code listed in **Auto-pause on status codes**; hover its `⚠ auto` tag to see which code it was.
 
-- dirsearch normally ends the whole scan at the first `429`. OptiFuzz turns that off so the job pauses instead.
-- It also catches responses dirsearch hides from its own output (for example the `403` page that its wildcard detection filters out), by reading dirsearch's request log while the job runs.
-- After a pause, nothing resumes by itself: check whether the target is down or blocking you, then resume when you are ready.
+- dirsearch normally ends the whole scan at the first `429`; OptiFuzz turns that off so the job pauses instead.
+- Responses that dirsearch hides from its output (such as a `403` page filtered by its wildcard detection) also trigger it, because OptiFuzz reads dirsearch's request log.
+- Nothing resumes by itself: check whether the target is down or blocking you, then resume.
 
 ### Choosing what Resume does
 
-When a job auto-paused on a specific request, the **Resume** button has a gear attached on its right <img src="images/icons/gear.svg" width="16" alt="gear icon">. Click the gear to see one option:
+After an auto-pause, the **Resume** button has a gear <img src="images/icons/gear.svg" width="16" alt="gear icon"> on its right with one option, **Repeat the word that paused it**:
 
-- **Repeat the word that paused it** (ticked by default): the word that triggered the pause is requested again. Use it when you think the answer was a block.
-- **Unticked**: the job continues after that word without repeating it. Use it when that word really answers `403` and you were not blocked.
+- **Ticked** (default): that word is requested again. Use it when you think the answer was a block.
+- **Unticked**: the job goes on after that word. Use it when that path really answers, say, `403` and you were not blocked. The gear shows an orange dot and the Resume tooltip says the word will be skipped.
 
-The gear shows an orange dot while the option is unticked, and the Resume tooltip says the word will be skipped. The choice is remembered for that job. Either way the job keeps pausing on every code you chose, so you can check each one by hand. The gear only appears on jobs auto-paused with version 1.1.5 or later.
+The choice is remembered for the job. Either way, the job keeps pausing on every code you listed.
 
 ### Jobs that stop early
 
-A job is never reported as COMPLETED when dirsearch quit before the end of its wordlist. It is PAUSED at the position it really reached and tagged `⚠ stopped early`. Click the information button next to the tag to read why, then resume. Typical reasons are:
+When dirsearch quits before the end of the wordlist, the job is not marked COMPLETED: it is PAUSED where it really stopped, tagged `⚠ stopped early`. The information button next to the tag says why; then resume. Typical reasons:
 
 - Too many request errors in a row (dirsearch gives up after 75). The message adds how many requests failed and the most common error, for example `7x ReadTimeout`.
 - dirsearch's own time limit for the target.
@@ -285,40 +287,42 @@ The Results tab lists everything dirsearch found for the target, grouped by dire
 
 ### Reading the list
 
-Each row shows the **status** code, the **size** of the response, two action icons, the **path** and the **redirect** it points to. Paths are indented under their parent directory, and the arrow beside a directory folds or unfolds it (the state is remembered). Next to a directory, `(10)` is how many direct children it has, and `(10 · 3 hidden)` means three of them are hidden by your [hide rules](#hide-rules).
+Each row shows the **status** code, the response **size**, two action icons, the **path** and its **redirect**. Paths are indented under their parent directory; the arrow beside a directory folds or unfolds it (remembered). `(10)` next to a directory is its number of direct children, and `(10 · 3 hidden)` means three are hidden by your [hide rules](#hide-rules).
 
-Status codes are coloured by class: purple for 1xx, green for 2xx, cyan for 3xx, yellow for 401 and 403, grey for the other 4xx, orange for 429 and red for 5xx.
+Status colours: purple 1xx, green 2xx, cyan 3xx, yellow 401 and 403, grey other 4xx, orange 429, red 5xx.
 
-A redirect inside the same host shows only its path. A redirect to another host or port is shown as the full URL in orange, because it leaves the target and deserves a look. Hover a redirect to see its full address, or click it to open it.
+A redirect inside the same host shows only its path; one to another host or port shows the full URL in orange, since it leaves the target. Hover a redirect to see its full address, click it to open it.
 
 ### The NEW badge
 
-**NEW** marks the findings you have not seen yet, so after a new run you only look at what changed. A finding counts as seen once it was on screen while you were on the tab. Rows you never reached, such as those further down the list that you did not scroll to, or those inside a folded directory, stay NEW.
+**NEW** marks findings you have not seen yet, so after a new run you only look at what changed. A finding counts as seen once it has been on screen; rows you never scrolled to, or inside a folded directory, stay NEW.
 
 ### The Fuzzed tag
 
-When a path has already been fuzzed, a **Fuzzed** tag appears next to it automatically, both in Results and in Tree. Click the tag to unfold the details of the jobs that fuzzed it: status, wordlist, extensions, headers, options, number of results, date and the **Raw** arrow (see [The Raw column](#the-raw-column)). The number of results is a link to those results.
+Paths that have been fuzzed get a **Fuzzed** tag, in Results and in Tree. Click it to unfold the [details](#details-a-job-was-started-with) of the jobs that fuzzed that path; the number in its Results column links to their findings.
 
 ### Actions on a path
 
-- **Open it**: click the path to open its URL in your browser (chosen in [Settings](#browser-for-opening-results)).
-- **Copy it**: right-click any path to copy its full path, such as `/admin/panel/users`, even though the row only shows its last part (`users`), indented under its parents. This works in Results, Tree and the job list.
+- **Open it**: click the path to open it in your browser (chosen in [Settings](#browser-for-opening-results)).
+- **Copy it**: right-click a path to copy its full path (`/admin/panel/users`), although the row only shows its last part (`users`). Works in Results, Tree and the job list.
 - **Fuzz inside it**: the fuzz icon <img src="images/icons/fuzz.svg" width="16" alt="fuzz icon"> opens the [New Fuzz form](#where-to-start-one) under the row.
-- **Add it to the Tree**: the tree icon <img src="images/icons/tree.svg" width="16" alt="tree icon"> adds the path to the Tree, and removes it if it is already there (it asks first, since the notes of that path would be lost).
+- **Add it to the Tree**: the tree icon <img src="images/icons/tree.svg" width="16" alt="tree icon"> adds the path to the Tree, or removes it if it is already there (after asking, since its note would be lost).
 
 ### Search, filters and hide rules
 
-All of these are remembered for each target, even after restarting the app.
+All of these are remembered per target, also after restarting the app.
 
-- **Search path…** shows only the paths that contain the text.
-- **Filters** has two options: **Fuzzed**, to show only paths that were fuzzed, and **Status**, to show only the codes you list, separated by commas (`200,301`). A `*` stands for any digit: `2**` shows every 2xx.
-- **Sort by Status or Size**: click the **Status** or **Size** header (in Results and in the Tree, also in exported reports). The first click sorts descending (grey ▼), the second ascending (grey ▲), the third goes back to the original order. Parents are sorted among themselves and, inside each parent, its children among themselves, so a child never leaves its parent. Rows with no status or size always go last, also a folder that is only there because of what was found inside it.
-- **Hide rules** keep the rows you do not want to see out of the list. Nothing is deleted: remove a rule and those rows come back.
-- **View** has **Expand all** and **Collapse all**: they open or close every folder of the list at once (the Tree has the same menu).
+- **Search path…**: shows only paths containing the text.
+- **Filters**: **Fuzzed** shows only fuzzed paths; **Status** shows only the codes you list (`200,301`), where `*` is any digit (`2**` is every 2xx).
+- **Sorting**: click the **Status** or **Size** header (also in the Tree and in exported reports). Clicks cycle through descending (▼), ascending (▲) and the original order. Children are sorted inside their parent, never moved out of it. Rows with no status or size always go last.
+- **View**: **Expand all** and **Collapse all** open or close every folder at once (the Tree has it too).
+- **Hide rules**: see below.
 
 #### Hide rules
 
-A hide rule has up to four fields: **Status**, **Size**, **Parent path** and **Depth**. Fill the ones you need and click **+ Hide**. A field you leave empty matches anything (it acts as a wildcard), and a result is hidden when it matches every field you filled in:
+Hide rules keep rows you do not want to see out of the list. Nothing is deleted: remove the rule and the rows come back.
+
+A rule has up to four fields: **Status**, **Size**, **Parent path** and **Depth**. Fill the ones you need and click **+ Hide**. Empty fields match anything; a result is hidden when it matches every field you filled in:
 
 - **Status** `404` only: hides every 404, whatever its size or where it is.
 - **Status** `404` and **Size** `3KB`: hides the 404 responses of exactly 3KB, wherever they are.
@@ -327,147 +331,136 @@ A hide rule has up to four fields: **Status**, **Size**, **Parent path** and **D
 
 In **Status** and **Size**, a `*` stands for any one character: `4**` hides every 4xx, `1*KB` hides every size from 10KB to 19KB.
 
-**Depth** says how many levels below the parent path the rule reaches: `1` (the default) means only its direct children, and `0` means everything under it, however deep. It only matters when a **Parent path** is set; without one, the rule applies to the whole list and Depth is ignored.
+**Depth** is how many levels below **Parent path** the rule reaches: `1` (default) is only its direct children, `0` is everything under it. Without a Parent path it is ignored.
 
-Remove a rule with the ✕ on its chip. To change one, click the rule itself: it is removed and its values go back into the fields, so you can edit them and click **+ Hide** again. In any row of fields (these four, or a new target's name and URL), the Left and Right arrows at the edge of the text move to the next or previous field. The number on the **Hide rules** button shows how many rules are active.
+The **Hide rules** button shows how many rules are active. Remove one with the ✕ on its chip; click the rule itself to put its values back in the fields, edit them and click **+ Hide** again.
+
+Tip: in these fields (and in a new target's name and URL), Left and Right at the edge of the text jump to the previous or next field.
 
 ---
 
 ## 8. Tree
 
-The Tree is the short list of paths you decided matter. It is **not filled automatically**: only what you add appears, so it stays readable. The root `/` is always there and cannot be removed.
+The Tree is the short list of paths you decided matter. **Only what you add appears**, so it stays readable. The root `/` is always there and cannot be removed.
 
 ### Adding paths
 
-There are two ways to add a path:
-
-- **By hand**: type the path in the **Add path** field, for example `/api/internal`, and press Enter or click **+ Add path**.
+- **By hand**: type the path in **Add path** (for example `/api/internal`) and press Enter or click **+ Add path**.
 - **From Results**: click the tree icon <img src="images/icons/tree.svg" width="16" alt="tree icon"> on a result. It keeps that result's status and size.
 
-If you add a deep path such as `/api/v2/internal`, its parents (`/api`, `/api/v2`) also appear as rows so you can always see where it sits. You can star them, write a note on them or remove them like any other path.
+Adding a deep path such as `/api/v2/internal` also adds its parents (`/api`, `/api/v2`) as normal rows, showing the status and size Results has for them, if any.
 
 ### Working with the tree
 
-- **Star** <img src="images/icons/star.svg" width="16" alt="star icon">: marks a path as interesting. It turns yellow <img src="images/icons/star-filled.svg" width="16" alt="filled star icon"> when marked.
-- **Fuzz icon** <img src="images/icons/fuzz.svg" width="16" alt="fuzz icon">: opens the New Fuzz form under the row, like in Results.
-- **Path**: click it to open it in your browser, right-click it to copy its full path. Directories fold and unfold, and the state is remembered.
-- **Fuzzed tag**: appears automatically on paths that were fuzzed, with the wordlist and extensions used. Click it to unfold the details of those jobs.
-- **Note**: write directly in the row; it saves when you click elsewhere and grows as you type.
-- **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: removes the path and any paths under it, after asking. It never deletes jobs or results.
+- **Star** <img src="images/icons/star.svg" width="16" alt="star icon">: marks a path as interesting (it turns yellow <img src="images/icons/star-filled.svg" width="16" alt="filled star icon">).
+- **Note**: type directly in the row; it saves when you click elsewhere.
+- **Trash icon** <img src="images/icons/trash.svg" width="16" alt="trash icon">: removes the path and everything under it, after asking. Jobs and results are not touched.
+- The path, the fuzz icon <img src="images/icons/fuzz.svg" width="16" alt="fuzz icon">, folding and the [Fuzzed tag](#the-fuzzed-tag) work as in Results.
 
-**Search path…**, **Filters** and **View** work as in Results. Filters has **Interesting**, to show only starred paths, and **Fuzzed**. When you add a path, its parent folders appear too; if Results has a status and size for a parent folder, the Tree shows them on that parent. **Export URLs (TXT)** is described in [Exporting](#export-urls-txt).
+**Search path…**, **Filters** and **View** also work as in Results; Filters has **Interesting** (starred only) and **Fuzzed**. For **Export URLs (TXT)** see [Exporting](#export-urls-txt).
 
 ---
 
 ## 9. Fuzzing deeper
 
-OptiFuzz is made for manual, step-by-step exploration and **never recurses on its own**. When a result looks worth exploring, you start that fuzz yourself, from the result or from the tree, so every request is a decision. Each exploration is its own job with its own options.
+OptiFuzz is made for manual, step-by-step exploration and **never recurses on its own**: when a result looks worth exploring, you start that fuzz yourself, as a new job with its own options.
 
-dirsearch has its own recursion flags (`-r`, `-R` and others). You can write them in **Custom options**, and the job records everything it finds, nested paths included. However, **recursive options are not officially supported**: progress and Pause/Resume are designed for a single pass over the wordlist, so with recursion the progress only reflects the first level, and a resumed job cannot restore dirsearch's recursion queue.
+dirsearch's recursion flags (`-r`, `-R` and others) can go in **Custom options**, and the job records everything found, nested paths included. They are **not officially supported**, though: progress and Pause/Resume assume a single pass over the wordlist, so progress only reflects the first level and a resumed job loses dirsearch's recursion queue.
 
 ---
 
 ## 10. Exporting
 
-Exports let you hand your findings to someone else, or keep a snapshot, without needing OptiFuzz. The HTML reports are fully interactive: the search, the filters, the hide rules, the folding of directories and **View** (Expand all / Collapse all) all keep working inside the file, so whoever opens it can explore it the way you do. They need no internet and no backend.
+Exports let you share your findings, or keep a snapshot, without OptiFuzz. HTML reports need no internet or backend and stay interactive: search, filters, hide rules, folding, sorting and **View** keep working in the file. Each target's report opens with its saved hide rules, search and filters, and the reader can change them.
 
 ### Saving an export
 
-In the desktop app, clicking an export button opens a **Save As** window over OptiFuzz, starting in your Downloads folder. Once the file is saved, a small notice appears at the **top right, inside the OptiFuzz window**, with the file name and two buttons:
+In the desktop app, an export button opens a **Save As** window starting in your Downloads folder. Once saved, a notice at the top right of the OptiFuzz window offers:
 
-- **Open file**: opens the file. An HTML report opens in the browser chosen in [Settings](#browser-for-opening-results) and that browser is brought to the front, the same way the URLs you open from Results are. Any other file opens with the program your system uses for it.
+- **Open file**: HTML reports open in the browser chosen in [Settings](#browser-for-opening-results), brought to the front; other files open with their usual program.
 - **Show in folder**: shows the file in your file manager.
 
-The notice closes by itself after a few seconds, or with its ×. In a plain browser tab, the browser downloads the file as usual.
+The notice closes after a few seconds, or with its ×. In a plain browser tab, the file downloads as usual.
 
 ### Export target (HTML)
 
-The **Export target (HTML)** button, at the top right of the target workspace, downloads one HTML file with that target's jobs, results and tree. The file opens with that target's saved hide rules, search and filters, and the reader can change them. The same button is available on every tab.
+**Export target (HTML)**, at the top right of the target workspace on every tab, saves one HTML file with that target's jobs, results and tree.
 
 ### Export URLs (TXT)
 
-On the Tree tab, **Export URLs (TXT)** (next to the button above) downloads a plain text file with the absolute URL of every path in the tree, one per line. It is meant to be imported into other tools such as scanners and crawlers.
+**Export URLs (TXT)**, on the Tree tab, saves a text file with the absolute URL of every path in the tree, one per line, ready to import into scanners, crawlers and similar tools.
 
 ### Export all targets
 
-On the targets page, **Export all targets** downloads a report of every target in the project at once. The small arrow on its right chooses the format, and the choice is remembered. Choosing a format only changes the button: the file is downloaded when you click the button itself.
+**Export all targets**, on the targets page, saves every target of the project at once. The arrow on its right picks the format (remembered); the file is only saved when you click the button itself.
 
-- **Separate reports (.zip)**: a zip file with one HTML report per target.
-- **Combined report (.html)**: one HTML page with every target, with navigation between them.
+- **Separate reports (.zip)**: one HTML report per target.
+- **Combined report (.html)**: one page with every target and navigation between them.
 
-In both formats each target keeps its own saved hide rules, search and filters, exactly as in an individual export.
-
-In every export, the job details have the **Raw** column too. A report is meant to be shared and cannot open files on another computer, so it never contains a path from your computer: hovering the arrow shows only the **name** of the raw file. Click the arrow, or right-click it, and choose **Copy filename** to copy that name.
+**The Raw column in reports.** A report is meant to be shared, so it never contains paths from your computer: hovering the Raw arrow shows only the raw file's **name**, and clicking or right-clicking it offers **Copy filename**.
 
 ### Outputs mirror
 
-The outputs mirror keeps a second copy of every job's raw `.txt` output in a folder you choose, outside OptiFuzz. It is set per project, in the **Outputs mirror** section at the top of the project's targets page: type the folder path or pick it with the folder button <img src="images/icons/folder.svg" width="16" alt="folder icon">.
+The outputs mirror keeps a copy of every job's raw `.txt` in a folder you choose, outside OptiFuzz. It is set per project, at the top of the project's targets page: type the folder path or pick it with the folder button <img src="images/icons/folder.svg" width="16" alt="folder icon">.
 
-- Every job's output is copied there when the job finishes, in a subfolder named after its target.
-- When you set the folder, the outputs of jobs that already finished are copied too.
-- If you later change the folder, the files already mirrored move to the new one automatically.
-- Deleting a job also removes its mirrored copy.
-- Leave the field empty to turn the mirror off. Files already copied are left where they are; OptiFuzz does not delete them.
+- Each job's `.txt` is copied when the job finishes, into a subfolder named after its target. Jobs already finished are copied when you set the folder.
+- Changing the folder moves the copies already made to the new one.
+- Deleting a job removes its copy.
+- Emptying the field turns the mirror off; copies already made are left where they are.
 
-The original files inside OptiFuzz are never moved or changed, whatever you do here. The mirror is also what the **Raw** column of the job details opens, so that you never open the originals by accident (see [The Raw column](#the-raw-column)).
+The originals inside OptiFuzz are never moved or changed. The mirror copy is what the [Raw column](#the-raw-column) opens.
 
 ---
 
 ## 11. Settings
 
-Click the gear icon at the top right to open the settings. Each entry opens its own page, and the back arrow returns to the list.
+The gear icon at the top right opens the settings. Each entry has its own page; the back arrow returns to the list.
 
 ### Browser for opening results
 
-Chooses the browser that opens a URL when you click a path or a redirect. The browsers found on your computer are listed: pick one. If yours is not listed, type the path of its executable and click **Use**.
+The browser that opens a path or redirect when you click it. Pick one of the browsers found on your computer, or type the path of another one's executable and click **Use**.
 
 ### Output filenames
 
-The pattern that names each job's raw output file. You can use `{target}` (the target's name), `{port}` and `{path}` (the fuzzed path, with slashes turned into underscores).
+The pattern for each job's [output files](#output-files), with `{target}` (the target's name), `{port}` and `{path}` (the fuzzed path, slashes turned into underscores). The default, `dirsearch_{target}_{port}`, shows as a hint; empty the field to go back to it. The job id is always added at the end so no two jobs share a file, and an example of the final name shows below the field. It applies to jobs created after saving and survives restarts and updates.
 
-The default is `dirsearch_{target}_{port}`, shown in the field as a hint. Type your own pattern to replace it, or empty the field to go back to the default. OptiFuzz always adds the job's id at the end of the name so two jobs never overwrite each other's file. An example of the final name is shown below the field. The setting applies to jobs created after you save it, and it is kept when you close the app and when you update it.
-
-**File names that are too long.** Adding `{path}` makes names as long as the path you fuzzed, and deep paths can produce very long names. On Windows, long names are a problem when you compress and move the files: a `.zip` made with the built-in tools can fail to extract at the destination, because Windows limits full paths to about 260 characters. Compressing and extracting with 7-Zip handles those names correctly. Linux has no such overall limit, so this mostly affects Windows. The safest choice is not to include `{path}` in the pattern, which is why the default leaves it out.
+**Tip: avoid `{path}` on Windows.** Deep paths make very long names, and a `.zip` made with the Windows built-in tools can then fail to extract (Windows limits full paths to about 260 characters). 7-Zip handles them; Linux has no such limit. That is why the default leaves `{path}` out.
 
 ### Default extensions (Force extensions)
 
-When a fuzz has no extensions typed, dirsearch still uses extensions: it falls back to its own built-in list (`php,asp,aspx,jsp,html,htm`). This setting decides what happens in that case, and it matters most with **Force extensions** on, where every word is also tried with each of those extensions.
+What a fuzz uses when you type no extensions. It matters most with **Force extensions** on, where every word is also tried with each of them.
 
-**After a fresh installation nothing is configured, so dirsearch's own list is used.** The New Fuzz form reminds you with *Default extensions activated* in the Extensions field, and shows the list when you hover it or click inside it. A job's details also list the default extensions it used, marked `(default)`.
+- **Empty** (the default after installing): dirsearch's built-in list, `php,asp,aspx,jsp,html,htm`, as when running dirsearch by hand.
+- **Use no extensions instead**: no extensions at all.
+- **Your own comma-separated list**: used instead.
 
-To change it:
-
-- Leave the field empty to keep dirsearch's built-in list, exactly like running dirsearch by hand.
-- Tick **Use no extensions instead** to use no extensions at all.
-- Type your own comma-separated list to use it instead.
-
-Extensions you type in a fuzz always take priority over this setting.
+Extensions typed in a fuzz always take priority. The New Fuzz form shows *Default extensions activated* when this list applies, and job details mark it `(default)`.
 
 ### Wordlists folder
 
-The folder the wordlist picker reads. Leave it empty to use the `wordlists` folder that comes with OptiFuzz, or type the path of a folder you already have (or choose it with the folder button). Its subfolders appear as groups in the picker. OptiFuzz only reads from it and never changes it.
+The folder the wordlist picker reads. Empty means the `wordlists` folder that comes with OptiFuzz; otherwise type or pick a folder you already have. Its subfolders appear as groups in the picker. OptiFuzz never changes it.
 
 ### Fuzz word
 
-The word that marks where the wordlist goes inside a New Fuzz path (see [Fuzzing inside a path](#fuzzing-inside-a-path)). It is `FUZZ` unless you change it: type another word of 3 to 32 letters, digits or underscores, or leave it empty to go back to `FUZZ`. Jobs already created keep the word they were made with.
+The word that marks where the wordlist goes in a path (see [Fuzzing inside a path](#fuzzing-inside-a-path)). `FUZZ` by default; type another of 3 to 32 letters, digits or underscores, or empty the field to go back to `FUZZ`. Existing jobs keep the word they were made with.
 
 ### Desktop app port
 
-The local port the app listens on, always on `127.0.0.1`. The default is 58947; leave the field empty to use it. A change takes effect the next time you start OptiFuzz.
+The local port the app listens on, always on `127.0.0.1`. Empty means the default, 58947. Takes effect the next time you start OptiFuzz.
 
 ### Display zoom (Linux)
 
-Makes the whole interface bigger or smaller, from 50 to 300 percent. It applies immediately and is remembered. Leave it empty for automatic. On Windows the app follows the display scaling of the system.
+Scales the whole interface from 50 to 300 percent, immediately and remembered. Empty means automatic. On Windows the app follows the system's display scaling.
 
 ### Updates
 
-**Check for updates** compares your copy with the repository you installed it from. If a newer version exists, **Update now** downloads it, refreshes the dependencies and restarts OptiFuzz by itself. Running and queued jobs are paused first, so resume them afterwards. Your projects, targets, jobs and wordlists are kept, because they are stored outside the program folder. It works on any copy installed with `git clone`, and it refuses to overwrite files you modified yourself.
+**Check for updates** compares your copy with the repository you installed it from. If there is a newer version, **Update now** downloads it, refreshes the dependencies and restarts OptiFuzz. Running and queued jobs are paused first; resume them afterwards. Your projects, targets, jobs and wordlists are kept (see [Where your data lives](#12-where-your-data-lives)). It works on any copy installed with `git clone` and refuses to overwrite files you modified yourself.
 
 ---
 
 ## 12. Where your data lives
 
-Your data is stored outside the program folder, so it survives updates. The data folder is:
+Your projects, targets, jobs and settings are stored outside the program folder, so they survive updates. The data folder is:
 
 - **Windows**: `%APPDATA%\OptiFuzz\workspace` (usually `C:\Users\<you>\AppData\Roaming\OptiFuzz\workspace`)
 - **Linux**: `~/.local/share/OptiFuzz/workspace`
