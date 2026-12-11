@@ -19,11 +19,11 @@ def _project(client: TestClient, name: str, folder_id: str = "") -> dict:
 
 def test_create_list_and_nest_folders(client: TestClient) -> None:
     clients = _folder(client, "Clients")
-    acme = _folder(client, "Acme", clients["id"])
+    example_client = _folder(client, "example_client", clients["id"])
 
     listed = {f["id"]: f for f in client.get("/api/folders").json()}
     assert listed[clients["id"]]["parent_id"] == ""
-    assert listed[acme["id"]]["parent_id"] == clients["id"]
+    assert listed[example_client["id"]]["parent_id"] == clients["id"]
 
 
 def test_folder_names_are_unique_per_parent_only(client: TestClient) -> None:

@@ -389,6 +389,8 @@ function buildSearchInput(attrs) {
     return { element: h("div", { class: wrapClass }, [input, clearBtn]), input };
 }
 
+// A header name as the server accepts it (RFC 9110 token; backend/api/schemas.py _HEADER_NAME).
+const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 const MAX_THREADS = 500;  // per job; each thread costs memory (the server refuses more)
 const MAX_CONCURRENT_JOBS = 10;  // jobs running at once per target
 const MAX_NAME_LENGTH = 80;  // project and target names (the server refuses longer ones)
@@ -5802,11 +5804,31 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
                 const code = ch.charCodeAt(0);
                 return code < 9 || (code > 9 && code < 32) || code === 127;
             });
-            if (bad && showWarning) {
-                setFieldWarning(combinedInput, "This header has line breaks or control characters. A header must be a single "
-                    + "line: remove the line breaks.");
+            if (bad) {
+                if (showWarning) {
+                    setFieldWarning(combinedInput, "This header has line breaks or control characters. A header must be a single "
+                        + "line: remove the line breaks.");
+                }
+                return false;
             }
-            return !bad;
+            // A row that is not "Name: Value" used to be dropped without a word (real, reported bug,
+            // 2026-12-11): the fuzz started with no headers at all, the autosave stored none, and the row
+            // vanished on the next tab switch. An empty row is fine (it is ignored); anything else must
+            // have a valid name before its first ":".
+            const text = combinedInput.value.trim();
+            if (!text) return true;
+            const colonIndex = text.indexOf(":");
+            const name = colonIndex === -1 ? "" : text.slice(0, colonIndex).trim();
+            let problem = "";
+            if (colonIndex === -1) {
+                problem = "This header has no \":\". Write it as Name: Value (e.g. Authorization: Bearer …).";
+            } else if (!name) {
+                problem = "This header has no name before the \":\". Write it as Name: Value (e.g. Authorization: Bearer …).";
+            } else if (!HEADER_NAME_PATTERN.test(name)) {
+                problem = `"${name}" is not a valid header name (no spaces or special characters). Write it as Name: Value.`;
+            }
+            if (problem && showWarning) setFieldWarning(combinedInput, problem);
+            return !problem;
         }
         combinedInput._validate = () => validateHeader(true);
         combinedInput.addEventListener("blur", () => {

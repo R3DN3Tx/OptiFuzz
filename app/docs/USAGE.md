@@ -101,7 +101,7 @@ To rename or delete a project, click the three dots (⋯) in the top-right corne
 
 #### Folders
 
-Click **+ New folder** (next to **+ New Project**) to group projects. A folder is the yellow card with a folder icon; click it to open it, and the top bar shows where you are (**Projects / Clients / Acme**, each part a link). Inside a folder the page is the same as Projects, but it only lists what the folder holds, and anything you create there goes into it. Folders can hold other folders. Folder and project names are checked separately; two folders in the same place cannot share a name.
+Click **+ New folder** (next to **+ New Project**) to group projects. A folder is the yellow card with a folder icon; click it to open it, and the top bar shows where you are (**Projects / Clients / example_client**, each part a link). Inside a folder the page is the same as Projects, but it only lists what the folder holds, and anything you create there goes into it. Folders can hold other folders. Folder and project names are checked separately; two folders in the same place cannot share a name.
 
 The three-dot menu of a folder has the same **Rename** and **Delete** as a project, and **Move** is in both menus. **Move** opens a tree of your folders (projects are listed greyed out for context): pick the destination, or **Projects (top level)**, and click **Move**. A folder cannot be moved into itself or into one of its own subfolders, and only an empty folder can be deleted. Moving changes only where something is shown: no project data is touched.
 
