@@ -26,9 +26,9 @@ Use OptiFuzz only against systems you own or have explicit permission to test (s
   - [Job states](#job-states)
   - [Pause, Resume, Stop and Delete](#pause-resume-stop-and-delete)
   - [Details a job was started with](#details-a-job-was-started-with)
-    - [The Raw column](#the-raw-column)
   - [Queue and concurrency](#queue-and-concurrency)
   - [Output files](#output-files)
+    - [The Raw column](#the-raw-column)
 - [6. Auto-pause and early stops](#6-auto-pause-and-early-stops)
 - [7. Results](#7-results)
   - [Reading the list](#reading-the-list)
@@ -133,7 +133,7 @@ You can also start a fuzz from a path you already found. In RESULTS and in TREE,
 
 - **Path**: where to fuzz. `/` fuzzes the whole site, `/api/` fuzzes inside `/api/`. A path typed without a trailing slash is saved with one, because dirsearch always fuzzes a directory. A query string is kept and sent with every request. Type it after the path: with `/search/?lang=en`, each word of the wordlist goes before the query, so dirsearch requests `/search/word?lang=en`.
 - **Wordlist**: the list of words to try. See the picker below.
-- **Extensions**: comma-separated, for example `php,html`. If you leave it empty, dirsearch does not use none: it falls back to its own default extensions (`php,asp,aspx,jsp,html,htm`), and the field says *Default extensions activated*. Hover it, or click inside it, to see the list in use. You can change that default in [Default extensions (Force extensions)](#default-extensions-force-extensions).
+- **Extensions**: comma-separated, for example `php,html`. If you leave it empty, dirsearch still uses extensions: it falls back to its own default extensions (`php,asp,aspx,jsp,html,htm`), and the field says *Default extensions activated*. Hover it, or click inside it, to see the list in use. You can change that default in [Default extensions (Force extensions)](#default-extensions-force-extensions).
 - **Threads**: how many requests run in parallel (default 5, at most 500).
 - **Fuzz**: starts the job. If the target is already running as many jobs as it is allowed, the new one waits in the queue.
 
@@ -218,21 +218,9 @@ Progress is saved about every 15 seconds. If the app closes or crashes, the jobs
 
 ### Details a job was started with
 
-Click the information icon <img src="images/icons/info.svg" width="16" alt="info icon"> on a job to see the settings it was launched with: the **wordlist**, **extensions**, **headers** (and `query*` when the path had a query string), **options** (threads, force extensions, `AUTH`, auto-pause codes, HTTP method, proxy, disabled default headers and custom options), the **date** it started and, at the far right, the **Raw** column (see below).
+Click the information icon <img src="images/icons/info.svg" width="16" alt="info icon"> on a job to see the settings it was launched with: the **wordlist**, **extensions**, **headers** (and `query*` when the path had a query string), **options** (threads, force extensions, `AUTH`, auto-pause codes, HTTP method, proxy, disabled default headers and custom options), the **date** it started and, at the far right, the **Raw** arrow, which opens the job's output file (see [The Raw column](#the-raw-column)).
 
 The same table appears when you click a **Fuzzed** tag in Results or Tree, with one row per job that fuzzed that path. There it also has a **Status** column (the state of each job) and a **Results** column (how many findings it has). When a job had no extensions of its own, the **extensions** column shows the default list dirsearch used, marked `(default)`.
-
-#### The Raw column
-
-The last column of every details table, **Raw**, has an arrow pointing up and to the right <img src="images/icons/raw.svg" width="16" alt="raw file arrow icon"> on each row. It opens the raw `.txt` that dirsearch wrote for that job: one first line with the command the job ran (`dirsearch` and every option it was launched with, as you would type it, without OptiFuzz's own internal flags), then the results, one per line.
-
-It opens the **copy kept in the [Outputs mirror](#outputs-mirror)**, not the original file. This is on purpose: the original raw files are what feed OptiFuzz (it reads the results from them), so opening them from here could end up modifying them by accident. The copy is the one to read, search or edit freely.
-
-- **Hover** the arrow to see the full path of that copy. If the project has no Outputs mirror yet, the tooltip tells you that you need to set one. If the job is still running (or paused), its copy does not exist yet and the tooltip says so: it is made when the job finishes.
-- **Click** the arrow to open the file in the program your system uses for `.txt` files.
-- **Right-click** the arrow and choose **Copy path** to copy the full path of the copy, file name included. The hover text disappears while the menu is open, so it never covers it, and it shows again the next time you hover the arrow.
-
-This works the same in every details table: the Jobs list, and the **Fuzzed** tags in Results and Tree.
 
 ### Queue and concurrency
 
@@ -240,9 +228,24 @@ A target runs at most as many jobs at once as its **Concurrent fuzzes** setting 
 
 ### Output files
 
-Each job keeps dirsearch's own raw output as a readable `.txt` file in the target's `outputs` folder (see [Where your data lives](#12-where-your-data-lives)). The name follows the pattern set in [Output filenames](#output-filenames), followed by the job id, with `__AUTH` when the job is marked authenticated. OptiFuzz reads the results from dirsearch's JSON report next to it. Deleting the job deletes both.
+Every job writes two files in the target's `outputs` folder (see [Where your data lives](#12-where-your-data-lives)):
 
-If the project has an [Outputs mirror](#outputs-mirror), a copy of each `.txt` is also saved in the folder you chose, when the job finishes. Deleting the job removes that copy too. The **Raw** column of the job's details opens that copy (see [The Raw column](#the-raw-column)).
+- **A `.txt`** with dirsearch's raw output: a first line with the command the job ran (`dirsearch` and every option, as you would type it), then one result per line. This is the file meant for you to read.
+- **dirsearch's JSON report**, which is where OptiFuzz reads the results from.
+
+Both are named with the pattern of [Output filenames](#output-filenames), then the job id, plus `__AUTH` when the job is marked **Authenticated**. Deleting the job deletes both.
+
+If the project has an [Outputs mirror](#outputs-mirror), a copy of the `.txt` is also saved in the folder you chose when the job finishes, and deleting the job removes it too.
+
+#### The Raw column
+
+The last column of every details table (the Jobs list and the **Fuzzed** tags in Results and Tree), **Raw**, has an arrow <img src="images/icons/raw.svg" width="16" alt="raw file arrow icon"> on each row that opens that job's `.txt`.
+
+It always opens the **copy in the [Outputs mirror](#outputs-mirror)**, never the original: the originals are what feed OptiFuzz, so they are kept out of reach to avoid changing them by accident. The copy is yours to read, search or edit freely.
+
+- **Hover** the arrow to see the full path of the copy. If the project has no Outputs mirror, or the job has not finished yet (the copy is made when it finishes), the tooltip says so.
+- **Click** it to open the file in the program your system uses for `.txt` files.
+- **Right-click** it and choose **Copy path** to copy the full path of the copy.
 
 ---
 
@@ -375,7 +378,7 @@ In the desktop app, clicking an export button opens a **Save As** window over Op
 - **Open file**: opens the file. An HTML report opens in the browser chosen in [Settings](#browser-for-opening-results) and that browser is brought to the front, the same way the URLs you open from Results are. Any other file opens with the program your system uses for it.
 - **Show in folder**: shows the file in your file manager.
 
-The notice closes by itself after a few seconds, or with its ×. (Before this, the downloads popup of the web view could open outside the window, on another screen.) In a plain browser tab, the browser downloads the file as usual.
+The notice closes by itself after a few seconds, or with its ×. In a plain browser tab, the browser downloads the file as usual.
 
 ### Export target (HTML)
 
@@ -428,7 +431,7 @@ The default is `dirsearch_{target}_{port}`, shown in the field as a hint. Type y
 
 ### Default extensions (Force extensions)
 
-When a fuzz has no extensions typed, dirsearch does not use none: it falls back to its own built-in list (`php,asp,aspx,jsp,html,htm`). This setting decides what happens in that case, and it matters most with **Force extensions** on, where every word is also tried with each of those extensions.
+When a fuzz has no extensions typed, dirsearch still uses extensions: it falls back to its own built-in list (`php,asp,aspx,jsp,html,htm`). This setting decides what happens in that case, and it matters most with **Force extensions** on, where every word is also tried with each of those extensions.
 
 **After a fresh installation nothing is configured, so dirsearch's own list is used.** The New Fuzz form reminds you with *Default extensions activated* in the Extensions field, and shows the list when you hover it or click inside it. A job's details also list the default extensions it used, marked `(default)`.
 
