@@ -391,6 +391,44 @@ function buildSearchInput(attrs) {
 
 // A header name as the server accepts it (RFC 9110 token; backend/api/schemas.py _HEADER_NAME).
 const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+
+// One "Name: Value" row of the New Fuzz form, read the way the server will read it. Returns
+// { empty: true } for a blank row (ignored), otherwise { name, value, problem } where `problem` is the
+// message to show ("" when the row is a valid header). Only the text BEFORE the first ":" is the name, so
+// a value with colons ("Bearer abc:def") stays whole.
+function parseHeaderText(raw) {
+    const text = raw.replace(/\s+$/, "");
+    const hasControl = [...text].some((ch) => {
+        const code = ch.charCodeAt(0);
+        return code < 9 || (code > 9 && code < 32) || code === 127;
+    });
+    if (!text.trim()) return { empty: true };
+    if (hasControl) {
+        return { name: "", value: "", problem: "This header has line breaks or control characters. A header must be a single "
+            + "line: remove the line breaks." };
+    }
+    const trimmed = text.trim();
+    const colonIndex = trimmed.indexOf(":");
+    const name = colonIndex === -1 ? "" : trimmed.slice(0, colonIndex).trim();
+    const value = colonIndex === -1 ? "" : trimmed.slice(colonIndex + 1).trim();
+    let problem = "";
+    if (colonIndex === -1) {
+        problem = "This header has no \":\". Write it as Name: Value (e.g. Authorization: Bearer ...).";
+    } else if (!name) {
+        problem = "This header has no name before the \":\". Write it as Name: Value (e.g. Authorization: Bearer ...).";
+    } else if (!HEADER_NAME_PATTERN.test(name)) {
+        problem = `"${name}" is not a valid header name (no spaces or special characters). Write it as Name: Value.`;
+    } else {
+        // dirsearch cannot send a header value outside plain ASCII: every request fails and the job stops at 0 %
+        // (real, reported bug, 2026-12-11, e.g. "café" or a pasted "…").
+        const foreign = [...value].find((ch) => ch.charCodeAt(0) > 126);
+        if (foreign) {
+            problem = `This header has "${foreign}", which is not a plain ASCII character, and dirsearch cannot send it. `
+                + "Replace it (e.g. \"…\" with \"...\").";
+        }
+    }
+    return { name, value, problem };
+}
 const MAX_THREADS = 500;  // per job; each thread costs memory (the server refuses more)
 const MAX_CONCURRENT_JOBS = 10;  // jobs running at once per target
 const MAX_NAME_LENGTH = 80;  // project and target names (the server refuses longer ones)
@@ -5771,8 +5809,7 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
     // as the name (see the submit handler below) -- a value that itself
     // contains a colon (e.g. "Bearer abc:def") never gets misparsed as a
     // second header.
-    function addHeaderRow(name, value) {
-        const combined = name ? `${name}: ${value || ""}` : "";
+    function addHeaderRow(combined = "") {
         // A textarea, not an input: a long value (a JWT, a big cookie
         // string) wraps onto new lines below instead of scrolling off to
         // the right where it can't be read. Collapsed to one line with an
@@ -5781,7 +5818,7 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
         // elsewhere, or into another header row).
         const combinedInput = h("textarea", {
             class: "header-combined-input", rows: "1",
-            placeholder: "Header name: Header value (e.g. Authorization: Bearer …)",
+            placeholder: "Header name: Header value (e.g. Authorization: Bearer ...)",
         });
         combinedInput.value = combined;
 
@@ -5796,39 +5833,14 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
         combinedInput.addEventListener("input", () => {
             if (combinedInput.classList.contains("expanded")) autoGrow();
         });
-        // A header is one line. Line breaks (or other control characters) would let a value smuggle in a
-        // second header, so the row turns red and says why (like every other field) when it is left with
-        // one, and the fuzz does not start until it is fixed.
+        // A row that is not a header dirsearch can send turns red and says why (like every other field) when
+        // it is left, and the fuzz does not start until it is fixed or removed. See parseHeaderText for the
+        // rules (a single line, "Name: Value", a valid name, an ASCII value). An empty row is ignored.
         function validateHeader(showWarning) {
-            const bad = [...combinedInput.value.replace(/\s+$/, "")].some((ch) => {
-                const code = ch.charCodeAt(0);
-                return code < 9 || (code > 9 && code < 32) || code === 127;
-            });
-            if (bad) {
-                if (showWarning) {
-                    setFieldWarning(combinedInput, "This header has line breaks or control characters. A header must be a single "
-                        + "line: remove the line breaks.");
-                }
-                return false;
-            }
-            // A row that is not "Name: Value" used to be dropped without a word (real, reported bug,
-            // 2026-12-11): the fuzz started with no headers at all, the autosave stored none, and the row
-            // vanished on the next tab switch. An empty row is fine (it is ignored); anything else must
-            // have a valid name before its first ":".
-            const text = combinedInput.value.trim();
-            if (!text) return true;
-            const colonIndex = text.indexOf(":");
-            const name = colonIndex === -1 ? "" : text.slice(0, colonIndex).trim();
-            let problem = "";
-            if (colonIndex === -1) {
-                problem = "This header has no \":\". Write it as Name: Value (e.g. Authorization: Bearer …).";
-            } else if (!name) {
-                problem = "This header has no name before the \":\". Write it as Name: Value (e.g. Authorization: Bearer …).";
-            } else if (!HEADER_NAME_PATTERN.test(name)) {
-                problem = `"${name}" is not a valid header name (no spaces or special characters). Write it as Name: Value.`;
-            }
-            if (problem && showWarning) setFieldWarning(combinedInput, problem);
-            return !problem;
+            const parsed = parseHeaderText(combinedInput.value);
+            if (parsed.empty || !parsed.problem) return true;
+            if (showWarning) setFieldWarning(combinedInput, parsed.problem);
+            return false;
         }
         combinedInput._validate = () => validateHeader(true);
         combinedInput.addEventListener("blur", () => {
@@ -5843,9 +5855,22 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
         ]);
         row._combinedInput = combinedInput;
         headersRows.appendChild(row);
+        // A row restored with a problem comes back red (without the message, which shows again when it is
+        // left or on Fuzz), so it is not mistaken for a header that will be sent.
+        if (combined && !validateHeader(false)) {
+            combinedInput.classList.add("input-invalid");
+            combinedInput.addEventListener("input", () => combinedInput.classList.remove("input-invalid"), { once: true });
+        }
     }
     if (hasSavedDefaults) {
-        for (const [name, value] of Object.entries(fuzzDefaults.headers || {})) addHeaderRow(name, value);
+        // header_rows keeps every row exactly as typed, the invalid ones too, so a row that is not a valid
+        // header yet (a pasted JWT without its "Authorization:") survives a tab switch or a restart (real,
+        // reported bug, 2026-12-11). Defaults saved before it existed only have `headers`.
+        if (Array.isArray(fuzzDefaults.header_rows)) {
+            for (const text of fuzzDefaults.header_rows) addHeaderRow(text);
+        } else {
+            for (const [name, value] of Object.entries(fuzzDefaults.headers || {})) addHeaderRow(`${name}: ${value || ""}`);
+        }
     }
 
     // A textarea, not an input: grows downward as content wraps or the
@@ -5958,17 +5983,22 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
             .split(",").map((s) => s.trim()).filter(Boolean)
             .map(Number).filter((n) => !Number.isNaN(n));
     }
+    // Only the rows that are valid headers: an invalid one must not reach the server, where it would be
+    // refused and, in the autosave, make the WHOLE form go unsaved (real, reported bug, 2026-12-11). The
+    // Fuzz button checks every row itself and stops on the first invalid one.
     function collectHeaders() {
         const headers = {};
         headersRows.querySelectorAll(".header-row").forEach((row) => {
-            const raw = row._combinedInput.value;
-            const colonIndex = raw.indexOf(":");
-            if (colonIndex === -1) return; // no ":" at all -- not a valid "Name: Value" entry yet
-            const name = raw.slice(0, colonIndex).trim();
-            const value = raw.slice(colonIndex + 1).trim();
-            if (name) headers[name] = value;
+            const parsed = parseHeaderText(row._combinedInput.value);
+            if (!parsed.empty && !parsed.problem) headers[parsed.name] = parsed.value;
         });
         return headers;
+    }
+    // Every non-empty row as typed, valid or not: what the form shows again next time.
+    function collectHeaderRows() {
+        return [...headersRows.querySelectorAll(".header-row")]
+            .map((row) => row._combinedInput.value)
+            .filter((text) => text.trim());
     }
 
     // Autosaves the form's own current state as this target's fuzz
@@ -5992,6 +6022,7 @@ async function buildNewFuzzForm(projectId, targetId, onSubmitted) {
                     authenticated: authenticatedCheckbox.checked,
                     pause_on_status: collectPauseOnStatus(),
                     headers: collectHeaders(),
+                    header_rows: collectHeaderRows(),
                     extra_args: customOptionsInput.value.trim(),
                     disabled_default_headers: collectDisabledDefaultHeaders(),
                 }),

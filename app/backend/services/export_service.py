@@ -1688,7 +1688,44 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
 
 var resultNodesByKey = {};
 var resultsRootEntry = null; // the "/" node when it has a row of its own (a result right at the base URL)
+// Which folders are open, kept across rebuilds: sorting or touching a filter rebuilds the whole list, and it
+// used to come back fully folded, undoing Expand all (real, reported bug, 2026-12-11). Read from the arrows
+// of the rows on screen before each rebuild; a folder that is not on screen (filtered out for a moment)
+// keeps its previous state. A search shows everything open and does not change it.
+var resultsOpenKeys = {};
+var lastResultsRenderSearching = false;
+function resultEntryFor(key) {
+    return key === "/" ? resultsRootEntry : resultNodesByKey[key];
+}
+function rememberOpenResults() {
+    if (lastResultsRenderSearching) return;
+    Object.keys(resultNodesByKey).forEach(function (key) {
+        var entry = resultEntryFor(key);
+        if (!entry || !entry.lastHandle.expandBtn) return;
+        if (entry.lastHandle.expandBtn.textContent === "▾") resultsOpenKeys[key] = true;
+        else delete resultsOpenKeys[key];
+    });
+}
+function reopenResults() {
+    Object.keys(resultsOpenKeys).sort(function (a, b) {
+        return (a.split("/").length - b.split("/").length) || (a.length - b.length);
+    }).forEach(function (key) {
+        var entry = resultEntryFor(key);
+        if (!entry || !entry.lastHandle.expandBtn) return;
+        var row = entry.lastHandle.row;
+        if (row && row.classList.contains("hidden")) return; // its parent is folded
+        entry.ensureBuilt();
+        entry.lastHandle.expandBtn.textContent = "▾";
+        entry.lastHandle.childHandles.forEach(function (child) {
+            child.row.classList.remove("hidden");
+            if (child.expandBtn) child.expandBtn.textContent = "▸";
+            collapseSubtree(child.childHandles);
+        });
+    });
+}
 function renderResults() {
+    rememberOpenResults();
+    lastResultsRenderSearching = !!resultsSearchInput.value.trim();
     resultsBody.innerHTML = "";
     resultNodesByKey = {};
     resultsTruncated = false;
@@ -1725,6 +1762,7 @@ function renderResults() {
     }
     resultsRootEntry = hierarchy.items.length ? resultNodesByKey["/"] : null;
     resultNodesByKey["/"] = { handles: [], lastHandle: { row: null, expandBtn: null, childHandles: rootTopHandles }, ensureBuilt: function () {} };
+    if (!searching) reopenResults();
     if (resultsTruncated) {
         resultsBody.appendChild(h("tr", {}, [h("td", {
             colspan: "4", class: "empty",
@@ -3422,7 +3460,44 @@ function appendResultRows(tbody, node, depth, parentKey, prefix, isLast, forceVi
 
 var resultNodesByKey = {};
 var resultsRootEntry = null; // the "/" node when it has a row of its own (a result right at the base URL)
+// Which folders are open, kept across rebuilds: sorting or touching a filter rebuilds the whole list, and it
+// used to come back fully folded, undoing Expand all (real, reported bug, 2026-12-11). Read from the arrows
+// of the rows on screen before each rebuild; a folder that is not on screen (filtered out for a moment)
+// keeps its previous state. A search shows everything open and does not change it.
+var resultsOpenKeys = {};
+var lastResultsRenderSearching = false;
+function resultEntryFor(key) {
+    return key === "/" ? resultsRootEntry : resultNodesByKey[key];
+}
+function rememberOpenResults() {
+    if (lastResultsRenderSearching) return;
+    Object.keys(resultNodesByKey).forEach(function (key) {
+        var entry = resultEntryFor(key);
+        if (!entry || !entry.lastHandle.expandBtn) return;
+        if (entry.lastHandle.expandBtn.textContent === "▾") resultsOpenKeys[key] = true;
+        else delete resultsOpenKeys[key];
+    });
+}
+function reopenResults() {
+    Object.keys(resultsOpenKeys).sort(function (a, b) {
+        return (a.split("/").length - b.split("/").length) || (a.length - b.length);
+    }).forEach(function (key) {
+        var entry = resultEntryFor(key);
+        if (!entry || !entry.lastHandle.expandBtn) return;
+        var row = entry.lastHandle.row;
+        if (row && row.classList.contains("hidden")) return; // its parent is folded
+        entry.ensureBuilt();
+        entry.lastHandle.expandBtn.textContent = "▾";
+        entry.lastHandle.childHandles.forEach(function (child) {
+            child.row.classList.remove("hidden");
+            if (child.expandBtn) child.expandBtn.textContent = "▸";
+            collapseSubtree(child.childHandles);
+        });
+    });
+}
 function renderResults() {
+    rememberOpenResults();
+    lastResultsRenderSearching = !!resultsSearchInput.value.trim();
     resultsBody.innerHTML = "";
     resultNodesByKey = {};
     resultsTruncated = false;
@@ -3459,6 +3534,7 @@ function renderResults() {
     }
     resultsRootEntry = hierarchy.items.length ? resultNodesByKey["/"] : null;
     resultNodesByKey["/"] = { handles: [], lastHandle: { row: null, expandBtn: null, childHandles: rootTopHandles }, ensureBuilt: function () {} };
+    if (!searching) reopenResults();
     if (resultsTruncated) {
         resultsBody.appendChild(h("tr", {}, [h("td", {
             colspan: "4", class: "empty",

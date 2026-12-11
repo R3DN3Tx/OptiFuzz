@@ -159,6 +159,33 @@ def test_saved_fuzz_defaults_are_validated_like_a_fuzz(client: TestClient) -> No
     assert client.put(url, json={"threads": 20}).status_code == 200
 
 
+@pytest.mark.parametrize("value", ["café", "Bearer …", "x y"])
+def test_a_header_value_dirsearch_cannot_send_is_refused(client: TestClient, value: str) -> None:
+    # dirsearch fails every request on a non-ASCII header value (the job stopped at 0 %).
+    project = _project(client)
+    target = _target(client, project["id"])
+    base = f"/api/projects/{project['id']}/targets/{target['id']}"
+    response = client.put(f"{base}/fuzz-defaults", json={"headers": {"X-Test": value}})
+    assert response.status_code == 422
+    assert "ASCII" in response.text
+    assert client.post(f"{base}/jobs", json={"wordlist_files": ["w.txt"], "headers": {"X-Test": value}}).status_code == 422
+    assert client.put(f"{base}/fuzz-defaults", json={"headers": {"X-Test": "Bearer ab:c=~"}}).status_code == 200
+
+
+def test_header_rows_are_kept_as_typed_even_when_they_are_not_valid_headers(client: TestClient) -> None:
+    # The form shows them again after a tab switch; only `headers` is ever sent by a fuzz.
+    project = _project(client)
+    target = _target(client, project["id"])
+    url = f"/api/projects/{project['id']}/targets/{target['id']}/fuzz-defaults"
+    rows = ["eyJhbGciOiJIUzI1NiJ9.payload", "X Api: 1", "X-Ok: 1"]
+    assert client.put(url, json={"threads": 7, "headers": {"X-Ok": "1"}, "header_rows": rows}).status_code == 200
+    saved = client.get(url).json()
+    assert saved["header_rows"] == rows
+    assert saved["headers"] == {"X-Ok": "1"}
+    assert saved["threads"] == 7
+    assert client.put(url, json={"header_rows": ["a" + chr(0)]}).status_code == 422
+
+
 def test_ui_prefs_are_bounded(client: TestClient) -> None:
     assert client.put("/api/settings/ui-prefs", json={"key": "", "value": 1}).status_code == 400
     assert client.put("/api/settings/ui-prefs", json={"key": "k" * 101, "value": 1}).status_code == 400

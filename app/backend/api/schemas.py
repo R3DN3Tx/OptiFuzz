@@ -109,6 +109,14 @@ class _JobOptions(BaseModel):
             if not _HEADER_NAME.match(name):
                 raise ValueError(f"Not a valid header name: {name!r}")
             _no_control(content, f"The value of header {name}")
+            # dirsearch cannot send a value outside plain ASCII: every request fails with a TypeError and the
+            # job stops at 0 % (real, reported bug, 2026-12-11), so it is refused here with a clear reason.
+            foreign = next((ch for ch in content if ord(ch) > 126), None)
+            if foreign is not None:
+                raise ValueError(
+                    f"The value of header {name} has {foreign!r}, which is not a plain ASCII character; "
+                    "dirsearch cannot send it"
+                )
         return value
 
     @field_validator("cookie")
@@ -176,6 +184,17 @@ class TargetFuzzDefaultsRequest(_JobOptions):
     """
 
     wordlist_files: list[str] = Field(default_factory=list, max_length=50)
+    # Every header row of the form exactly as typed, the invalid ones too (a pasted token without its
+    # "Name:"), so the form can show them again. Only the form reads it; `headers` is what a fuzz sends.
+    header_rows: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("header_rows")
+    @classmethod
+    def _check_header_rows(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if len(item) > 20000 or chr(0) in item:
+                raise ValueError("A header row is too long or has a NUL character")
+        return value
 
 
 class BrowserSettingsRequest(BaseModel):
