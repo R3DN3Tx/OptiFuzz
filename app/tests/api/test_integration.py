@@ -936,6 +936,23 @@ def test_hide_rules_survive_a_fresh_read_and_are_per_target(client: TestClient) 
     assert client.get(other_url).json() == []
 
 
+def test_a_hide_rule_always_has_a_parent_path_and_old_ones_keep_hiding_the_whole_list(client: TestClient) -> None:
+    # An empty Parent path is "/" (the default Depth 1 is then the top level). A rule saved before, with no Parent
+    # path, applied to the whole list: it becomes "/" with depth 0, so it hides the same rows.
+    project, target = _make_project_and_target(client)
+    rules_url = f"/api/projects/{project['id']}/targets/{target['id']}/results/hide-rules"
+    client.put(rules_url, json={"rules": [
+        {"status": "404", "size": "", "parentPath": "/", "depth": 1},
+        {"status": "308", "size": "", "parentPath": "", "depth": 1},
+        {"status": "403"},
+    ]})
+    assert client.get(rules_url).json() == [
+        {"status": "404", "size": "", "parentPath": "/", "depth": 1},
+        {"status": "308", "size": "", "parentPath": "/", "depth": 0},
+        {"status": "403", "size": "", "parentPath": "/", "depth": 0},
+    ]
+
+
 def test_ui_prefs_round_trip_and_null_clears(client: TestClient) -> None:
     # UI preferences used to live in localStorage (per origin, so per port).
     assert client.get("/api/settings/ui-prefs").json() == {}

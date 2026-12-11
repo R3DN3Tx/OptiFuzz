@@ -188,9 +188,10 @@ def _sanitize_hide_rules(raw: str | None) -> list[dict[str, Any]]:
     if not isinstance(parsed, list):
         return []
     return [
-        {k: v for k, v in item.items() if k in _HIDE_RULE_KEYS}
-        for item in parsed
-        if isinstance(item, dict)
+        rule
+        for rule in (results_service.sanitize_hide_rule({k: v for k, v in item.items() if k in _HIDE_RULE_KEYS})
+                     for item in parsed if isinstance(item, dict))
+        if rule
     ]
 
 
@@ -507,7 +508,7 @@ _TEMPLATE = r"""<!doctype html>
           <form class="filter-add-form" id="results-hide-form">
             <input placeholder="Status" title="e.g. 404 or 4**" id="results-hide-status">
             <input placeholder="Size" title="e.g. 3KB or 1*KB" id="results-hide-size">
-            <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/" id="results-hide-parent">
+            <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/ (empty: /)" id="results-hide-parent">
             <input type="number" min="0" class="filter-depth-input" placeholder="1" id="results-hide-depth">
             <button type="submit">+ Hide</button>
           </form>
@@ -1851,11 +1852,12 @@ hideForm.addEventListener("submit", function (e) {
     var parentInput = document.getElementById("results-hide-parent");
     var depthInput = document.getElementById("results-hide-depth");
     var depthRaw = depthInput.value.trim();
+    // An empty Parent path is "/": the default Depth 1 then means the top level of the list, as in the app.
     var f = {
-        status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim(),
+        status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim() || "/",
         depth: depthRaw ? Number(depthRaw) : 1,
     };
-    if (!f.status && !f.size && !f.parentPath) {
+    if (!f.status && !f.size && !parentInput.value.trim()) {
         // Same short warning as the live app: red fields plus a message with an icon next to the button.
         var fields = [statusInput, sizeInput, parentInput];
         var addButton = hideForm.querySelector("button[type=submit]");
@@ -2263,7 +2265,7 @@ _PROJECT_TEMPLATE = r"""
           <form class="filter-add-form" id="results-hide-form">
             <input placeholder="Status" title="e.g. 404 or 4**" id="results-hide-status">
             <input placeholder="Size" title="e.g. 3KB or 1*KB" id="results-hide-size">
-            <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/" id="results-hide-parent">
+            <input class="filter-parent-input" placeholder="Parent path" title="e.g. /admin/ (empty: /)" id="results-hide-parent">
             <input type="number" min="0" class="filter-depth-input" placeholder="1" id="results-hide-depth">
             <button type="submit">+ Hide</button>
           </form>
@@ -3623,11 +3625,12 @@ hideForm.addEventListener("submit", function (e) {
     var parentInput = document.getElementById("results-hide-parent");
     var depthInput = document.getElementById("results-hide-depth");
     var depthRaw = depthInput.value.trim();
+    // An empty Parent path is "/": the default Depth 1 then means the top level of the list, as in the app.
     var f = {
-        status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim(),
+        status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim() || "/",
         depth: depthRaw ? Number(depthRaw) : 1,
     };
-    if (!f.status && !f.size && !f.parentPath) {
+    if (!f.status && !f.size && !parentInput.value.trim()) {
         // Same short warning as the live app: red fields plus a message with an icon next to the button.
         var fields = [statusInput, sizeInput, parentInput];
         var addButton = hideForm.querySelector("button[type=submit]");

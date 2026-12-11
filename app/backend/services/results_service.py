@@ -132,16 +132,25 @@ def mark_seen(project_id: str, target_id: str, keys: list[str]) -> None:
     write_json_atomic(layout.results_seen_file(project_id, target_id), sorted(seen))
 
 
-def _sanitize_rule(rule: Any) -> dict[str, Any] | None:
+def sanitize_hide_rule(rule: Any) -> dict[str, Any] | None:
+    """A hide rule always has a Parent path: an empty one is "/". A rule saved before that (2026-12-11) with no
+    Parent path applied to the whole list, so it becomes "/" with depth 0 (every level) and hides the same rows."""
     if not isinstance(rule, dict):
         return None
     depth = rule.get("depth", 1)
+    depth = depth if isinstance(depth, int) and not isinstance(depth, bool) and depth >= 0 else 1
+    parent = str(rule.get("parentPath", "") or "").strip()
+    if not parent:
+        parent, depth = "/", 0
     return {
         "status": str(rule.get("status", "") or ""),
         "size": str(rule.get("size", "") or ""),
-        "parentPath": str(rule.get("parentPath", "") or ""),
-        "depth": depth if isinstance(depth, int) else 1,
+        "parentPath": parent,
+        "depth": depth,
     }
+
+
+_sanitize_rule = sanitize_hide_rule
 
 
 def get_hide_rules(project_id: str, target_id: str) -> list[dict[str, Any]]:

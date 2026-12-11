@@ -3887,7 +3887,9 @@ async function renderWorkspace(projectId, targetId, tab) {
                     await api(hideRulesUrl, { method: "PUT", body: JSON.stringify({ rules: legacy }) });
                 }
             }
-            resultsHideFilters.push(...rules);
+            // Rules come back from the server with their Parent path filled in (see sanitize_hide_rule); the
+            // legacy ones carried over just above go through it too when they are saved.
+            resultsHideFilters.push(...rules.map((f) => (f.parentPath ? f : { ...f, parentPath: "/", depth: 0 })));
         } catch (e) { /* non-critical -- the tab still works, just without saved rules */ }
     }
     async function saveHideRules() {
@@ -4682,7 +4684,7 @@ async function renderWorkspace(projectId, targetId, tab) {
         const sizeInput = h("input", { placeholder: "Size", title: "e.g. 3KB or 1*KB", value: draft ? draft.size : "" });
         // 50% wider than Status/Size, per explicit request -- a parent
         // path is typically the longest of the three values.
-        const parentInput = h("input", { class: "filter-parent-input", placeholder: "Parent path", title: "e.g. /admin/", value: draft ? draft.parentPath : "" });
+        const parentInput = h("input", { class: "filter-parent-input", placeholder: "Parent path", title: "e.g. /admin/ (empty: /)", value: draft ? draft.parentPath : "" });
         const depthInput = h("input", { type: "number", min: "0", class: "filter-depth-input", placeholder: "1", value: draft ? draft.depth : "" });
         attachTooltip(
             depthInput,
@@ -4697,16 +4699,13 @@ async function renderWorkspace(projectId, targetId, tab) {
         addForm.addEventListener("submit", (e) => {
             e.preventDefault();
             const depthRaw = depthInput.value.trim();
+            // Empty fields take their defaults, so the rule (and its chip) always says where it applies: Parent
+            // path "/" and Depth 1, i.e. the top level of the list (explicit request, 2026-12-11).
             const f = {
-                status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim(),
-                // Explicit default (matches the input's own placeholder) --
-                // NOT left undefined, which matchesHideFilter() reserves
-                // for a rule saved before this field existed (treated as
-                // unlimited depth there, so old rules don't silently start
-                // hiding less than before).
+                status: statusInput.value.trim(), size: sizeInput.value.trim(), parentPath: parentInput.value.trim() || "/",
                 depth: depthRaw ? Number(depthRaw) : 1,
             };
-            if (!f.status && !f.size && !f.parentPath) {
+            if (!f.status && !f.size && !parentInput.value.trim()) {
                 setFieldWarning(addHideButton, "Fill in at least one of Status, Size or Parent path.",
                     { also: [statusInput, sizeInput, parentInput], outline: false });
                 return;
@@ -4754,10 +4753,9 @@ async function renderWorkspace(projectId, targetId, tab) {
                 withResultsFilterScrollMemory(() => {
                     const idx = resultsHideFilters.indexOf(f);
                     if (idx !== -1) resultsHideFilters.splice(idx, 1);
-                    // A rule saved before depth existed hides every descendant: that is 0 in the form.
                     hideRuleDraft = {
-                        status: f.status || "", size: f.size || "", parentPath: f.parentPath || "",
-                        depth: f.depth === undefined ? (f.parentPath ? "0" : "") : String(f.depth),
+                        status: f.status || "", size: f.size || "", parentPath: f.parentPath || "/",
+                        depth: String(f.depth === undefined ? 0 : f.depth),
                     };
                     saveHideRules();
                     renderResultsFilterUI();
